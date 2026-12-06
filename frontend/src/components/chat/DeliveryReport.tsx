@@ -1,6 +1,6 @@
 import { useState, type ComponentType } from 'react'
 import {
-  AlertTriangle, Check, Circle, Clipboard, Download, FileText, PauseCircle, RefreshCw, ShieldCheck, Terminal, XCircle,
+  AlertTriangle, Check, ChevronRight, Circle, Clipboard, Download, FileText, PauseCircle, RefreshCw, ShieldCheck, Terminal, XCircle,
 } from 'lucide-react'
 import type {
   A2AReview, A2AReviewFinding, DeliveryCommand, DeliveryOutcome, DeliveryReport as DeliveryReportData,
@@ -201,16 +201,20 @@ export function DeliveryReport({
   }
 
   return (
-    <article className={`delivery-report is-${outcome.tone}`} aria-labelledby={`delivery-${report.run_id}`}>
-      <header className="delivery-report-header">
+    <details className={`delivery-report is-${outcome.tone}`} aria-labelledby={`delivery-${report.run_id}`}>
+      <summary className="delivery-report-header">
         <span className="delivery-report-outcome-icon"><OutcomeIcon size={16} /></span>
-        <div className="delivery-report-heading">
-          <div className="delivery-report-title-row">
-            <h3 id={`delivery-${report.run_id}`}>交付报告</h3>
+        <h3 id={`delivery-${report.run_id}`} className="delivery-report-heading">
+          <span className="delivery-report-title-row">
+            <span className="delivery-report-title">交付报告</span>
             <span className="delivery-report-outcome">{outcome.label}</span>
-          </div>
-          <p>记录本次运行的实际交付；运行结束不代表任务验收通过。</p>
-        </div>
+          </span>
+        </h3>
+        <ChevronRight size={15} className="delivery-report-chevron" aria-hidden="true" />
+      </summary>
+
+      <div className="delivery-report-toolbar">
+        <p>记录本次运行的实际交付；运行结束不代表任务验收通过。</p>
         <div className="delivery-report-actions">
           <button type="button" onClick={() => void copySummary()} title="复制交付摘要">
             {copyState === 'copied' ? <Check size={13} /> : <Clipboard size={13} />}
@@ -220,7 +224,7 @@ export function DeliveryReport({
             <Download size={13} />JSON
           </button>
         </div>
-      </header>
+      </div>
 
       <div className="delivery-report-meta">
         <span title={report.run_id}>运行 <code>{report.run_id.slice(0, 12)}</code></span>
@@ -362,6 +366,6 @@ export function DeliveryReport({
           ? <pre>{report.diff}</pre>
           : <p className="delivery-empty">本次交付没有可展示的 diff。</p>}
       </details>
-    </article>
+    </details>
   )
 }

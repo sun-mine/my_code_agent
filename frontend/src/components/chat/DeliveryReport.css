@@ -6,13 +6,19 @@
 }
 .delivery-report.is-failed { --report-tone:var(--red); --report-soft:var(--badge-red); }
 .delivery-report.is-interrupted,.delivery-report.is-incomplete { --report-tone:var(--yellow); --report-soft:var(--badge-yellow); }
-.delivery-report-header { display:flex; align-items:flex-start; gap:10px; padding:14px 15px 12px; }
+.delivery-report-header { display:flex; align-items:center; gap:10px; padding:14px 15px 12px; list-style:none; cursor:pointer; user-select:none; }
+.delivery-report-header::-webkit-details-marker { display:none; }
+.delivery-report-header:hover { background:var(--bg-raised); }
+.delivery-report-header:focus-visible { outline:2px solid var(--report-tone); outline-offset:-2px; }
+.delivery-report-chevron { flex-shrink:0; color:var(--text-3); transition:transform .15s ease; }
+.delivery-report[open] > .delivery-report-header .delivery-report-chevron { transform:rotate(90deg); }
 .delivery-report-outcome-icon { width:28px; height:28px; flex:0 0 28px; display:grid; place-items:center; border-radius:8px; color:var(--report-tone); background:var(--report-soft); }
-.delivery-report-heading { min-width:0; flex:1; }
+.delivery-report-heading { min-width:0; flex:1; margin:0; font:inherit; }
 .delivery-report-title-row { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
-.delivery-report-title-row h3 { margin:0; color:var(--text-1); font-size:13px; font-weight:650; }
+.delivery-report-title { color:var(--text-1); font-size:13px; font-weight:650; }
 .delivery-report-outcome { padding:2px 7px; border-radius:99px; color:var(--report-tone); background:var(--report-soft); font-size:10px; font-weight:600; }
-.delivery-report-heading p { margin:3px 0 0; color:var(--text-3); font-size:10px; line-height:1.5; }
+.delivery-report-toolbar { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:0 15px 12px; }
+.delivery-report-toolbar > p { margin:0; color:var(--text-3); font-size:10px; line-height:1.5; }
 .delivery-report-actions { display:flex; align-items:center; gap:5px; flex-wrap:wrap; justify-content:flex-end; }
 .delivery-report-actions button { display:flex; align-items:center; gap:5px; padding:5px 7px; border:1px solid var(--border); border-radius:6px; color:var(--text-2); background:var(--bg-raised); font:inherit; font-size:10px; cursor:pointer; }
 .delivery-report-actions button:hover { color:var(--text-1); border-color:var(--border-hi); }
@@ -90,7 +96,8 @@
 .delivery-diff > summary { padding:9px 15px; color:var(--text-2); font-weight:500; }
 .delivery-diff > .delivery-empty { padding:0 15px 11px; }
 @media (max-width:600px) {
-  .delivery-report-header { flex-wrap:wrap; padding:12px; }
+  .delivery-report-header { padding:12px; }
+  .delivery-report-toolbar { flex-wrap:wrap; padding-left:12px; padding-right:12px; }
   .delivery-report-actions { width:100%; padding-left:38px; justify-content:flex-start; }
   .delivery-report-meta,.delivery-report-section { padding-left:12px; padding-right:12px; }
   .delivery-review { margin-left:12px; margin-right:12px; padding:10px; }
