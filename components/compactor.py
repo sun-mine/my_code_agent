@@ -2,8 +2,44 @@ import json
 import time
 from pathlib import Path
 
-def estimate_tokens(messages: list) -> int:
-    return len(json.dumps(messages, default=str)) // 4
+def _json_value(value):
+    dump = getattr(value, "model_dump", None)
+    return dump(mode="json", exclude_none=True) if dump else str(value)
+
+
+def estimate_tokens(payload) -> int:
+    return (len(json.dumps(payload, ensure_ascii=False, default=_json_value).encode("utf-8")) + 3) // 4
+
+
+def compact_tool_inputs(messages: list, keep: int = 5) -> list:
+    """Shorten old tool inputs in the request view while retaining original history."""
+    calls = [
+        (message_index, block_index, block)
+        for message_index, message in enumerate(messages)
+        if message["role"] == "assistant" and isinstance(message.get("content"), list)
+        for block_index, block in enumerate(message["content"])
+        if getattr(block, "type", None) == "tool_use"
+    ]
+    compacted = list(messages)
+    updated = {}
+    for message_index, block_index, block in calls[:-keep]:
+        shortened = {
+            key: (
+                f"{value[:160]}\n[Omitted {len(value) - 160} characters from historical tool input]"
+                if isinstance(value, str) and len(value) > 512 else value
+            )
+            for key, value in block.input.items()
+        }
+        if shortened == block.input:
+            continue
+        if message_index not in updated:
+            content = list(messages[message_index]["content"])
+            updated[message_index] = content
+            compacted[message_index] = {**messages[message_index], "content": content}
+        updated[message_index][block_index] = {
+            "type": "tool_use", "id": block.id, "name": block.name, "input": shortened,
+        }
+    return compacted
 
 def microcompact(messages: list):
     """Lightweight compaction: trim old tool results to keep context lean.
@@ -24,7 +60,7 @@ def microcompact(messages: list):
         if isinstance(part.get("content"), str) and len(part["content"]) > 200:
             part["content"] = part["content"][:200] + f"\n...[truncated {len(part['content']) - 200} chars]"
 
-def auto_compact(client, model, messages: list) -> list:
+def auto_compact(client, model, messages: list, *, token_budget=None, on_usage=None) -> list:
     """Structured compaction: summarize older turns, keep recent ones intact.
 
     Strategy:
@@ -61,15 +97,22 @@ def auto_compact(client, model, messages: list) -> list:
         "**Errors:** <any errors encountered>\n\n"
         f"Conversation:\n{older_json}"
     )
+    summary_messages = [{"role": "user", "content": summary_prompt}]
+    if token_budget is not None and estimate_tokens(summary_messages) + 600 > token_budget:
+        return messages
     try:
         resp = client.messages.create(
             model=model,
-            messages=[{"role": "user", "content": summary_prompt}],
+            messages=summary_messages,
             max_tokens=600,
         )
-        summary = resp.content[0].text.strip()
     except Exception:
-        summary = "[compacted]"
+        return messages
+    if on_usage:
+        on_usage(getattr(resp, "usage", None))
+    if not resp.content or not getattr(resp.content[0], "text", "").strip():
+        return messages
+    summary = resp.content[0].text.strip()
 
     # Return: summary + recent turns
     return [

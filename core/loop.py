@@ -7,7 +7,7 @@ import uuid
 from typing import List, Dict, Any, Callable, Optional
 from anthropic import Anthropic
 from anthropic.types import TextBlock, ToolUseBlock
-from components.compactor import microcompact, auto_compact, estimate_tokens
+from components.compactor import microcompact, auto_compact, compact_tool_inputs, estimate_tokens
 from components.background_manager import BackgroundManager
 from components.command_runner import CancellationToken, ToolResult
 from components.message_bus import MessageBus
@@ -425,6 +425,34 @@ class AgentLoop:
             "ts": time.time(),
         })
 
+        def record_usage(usage):
+            nonlocal tokens_used
+            if not usage:
+                return
+            input_tokens = getattr(usage, "input_tokens", 0)
+            output_tokens = getattr(usage, "output_tokens", 0)
+            tokens_used += input_tokens + output_tokens
+            self._emit({
+                "type": "usage", "input_tokens": input_tokens, "output_tokens": output_tokens,
+                "run_id": self._current_run_id, "ts": time.time(),
+            })
+            if tokens_used >= self.limits.max_tokens:
+                self._budget_reason = "max_tokens"
+                self._emit({
+                    "type": "token_budget", "stage": "after_response", "round": rounds,
+                    "used_tokens": tokens_used, "limit_tokens": self.limits.max_tokens,
+                })
+
+        def summarize_history(kind):
+            compacted = auto_compact(
+                self.client, self.model, messages,
+                token_budget=self.limits.max_tokens - tokens_used, on_usage=record_usage,
+            )
+            if compacted is not messages:
+                messages[:] = compacted
+                self._emit({"type": "system", "message": kind, "ts": time.time()})
+            self._check_interrupt()
+
         try:
             if load_context:
                 tool_calls = self._load_context(messages)
@@ -434,9 +462,8 @@ class AgentLoop:
                     raise RunBudgetExceeded("max_rounds")
                 rounds += 1
                 microcompact(messages)
-                if estimate_tokens(messages) > self.token_threshold:
-                    self._emit({"type": "system", "message": "auto-compact", "ts": time.time()})
-                    messages[:] = auto_compact(self.client, self.model, messages)
+                if estimate_tokens(compact_tool_inputs(messages)) > self.token_threshold:
+                    summarize_history("auto-compact")
 
                 try:
                     notifs = self.bg.drain(self._current_run_id)
@@ -488,6 +515,20 @@ class AgentLoop:
                     # controller's recovery instruction stays request-local.
                     request_messages = [*messages, {"role": "user", "content": pending_continuation}]
                     pending_continuation = None
+                request_messages = with_response_language_reminder(
+                    compact_tool_inputs(request_messages), language_reminder
+                )
+                estimated_input = estimate_tokens({
+                    "system": request_system, "messages": request_messages, "tools": api_tools,
+                })
+                remaining = self.limits.max_tokens - tokens_used
+                output_budget = min(8000, remaining - estimated_input)
+                if output_budget < 1:
+                    self._emit({
+                        "type": "token_budget", "stage": "before_request", "round": rounds,
+                        "remaining_tokens": remaining, "estimated_input_tokens": estimated_input,
+                    })
+                    raise RunBudgetExceeded("max_tokens")
                 try:
                     request_client = self.client
                     if hasattr(request_client, "with_options"):
@@ -498,9 +539,9 @@ class AgentLoop:
                     with request_client.messages.stream(
                         model=self.model,
                         system=request_system,
-                        messages=with_response_language_reminder(request_messages, language_reminder),
+                        messages=request_messages,
                         tools=api_tools,
-                        max_tokens=min(8000, self.limits.max_tokens - tokens_used),
+                        max_tokens=output_budget,
                     ) as stream:
                         closer = self._cancel_token.register_closer(
                             getattr(stream, "close", lambda: None)
@@ -538,21 +579,7 @@ class AgentLoop:
                 messages.append({"role": "assistant", "content": response.content})
                 self._check_interrupt()
 
-                # Emit actual token usage from API response
-                if hasattr(response, 'usage') and response.usage:
-                    tokens_used += (
-                        getattr(response.usage, 'input_tokens', 0)
-                        + getattr(response.usage, 'output_tokens', 0)
-                    )
-                    self._emit({
-                        "type": "usage",
-                        "input_tokens": getattr(response.usage, 'input_tokens', 0),
-                        "output_tokens": getattr(response.usage, 'output_tokens', 0),
-                        "run_id": self._current_run_id,
-                        "ts": time.time(),
-                    })
-                    if tokens_used >= self.limits.max_tokens:
-                        self._budget_reason = "max_tokens"
+                record_usage(getattr(response, "usage", None))
 
                 # Check if we have native tool_use blocks
                 content_types = [getattr(blk, 'type', 'unknown') for blk in response.content]
@@ -844,8 +871,7 @@ class AgentLoop:
                     break
 
                 if manual_compress:
-                    self._emit({"type": "system", "message": "manual-compact", "ts": time.time()})
-                    messages[:] = auto_compact(self.client, self.model, messages)
+                    summarize_history("manual-compact")
                     break
 
         except AgentInterrupted:

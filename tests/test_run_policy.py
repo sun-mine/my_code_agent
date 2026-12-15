@@ -86,7 +86,7 @@ def test_tool_budget_pairs_all_calls_and_does_not_execute_excess(workspace):
 def test_round_budget_and_usage_budget_stop_new_requests(workspace):
     for limits, usage, expected in (
         (RunLimits(max_rounds=1), None, "max_rounds"),
-        (RunLimits(max_tokens=10), SimpleNamespace(input_tokens=8, output_tokens=3), "max_tokens"),
+        (RunLimits(max_tokens=10000), SimpleNamespace(input_tokens=9998, output_tokens=3), "max_tokens"),
     ):
         agent, events, messages = make_agent([
             response(tool("read_file", path="missing"), usage=usage),
@@ -96,6 +96,30 @@ def test_round_budget_and_usage_budget_stop_new_requests(workspace):
         assert len(messages.requests) == 1
         assert events[-1]["stop_reason"] == expected
         assert history[-1]["role"] == "user"
+
+
+def test_token_preflight_stops_without_request_when_input_cannot_fit():
+    agent, events, messages = make_agent([], limits=RunLimits(max_tokens=10))
+    agent.run([{"role": "user", "content": "inspect the workspace"}])
+    assert not messages.requests
+    assert events[-1]["stop_reason"] == "max_tokens"
+    assert next(event for event in events if event["type"] == "token_budget")[
+        "stage"
+    ] == "before_request"
+
+
+def test_historical_tool_input_is_shortened_only_in_request_view():
+    from components.compactor import compact_tool_inputs
+
+    calls = [tool("write_file", str(i), path="file", content="x" * 1000) for i in range(6)]
+    history = [{"role": "assistant", "content": calls}]
+    request = compact_tool_inputs(history)
+    first = request[0]["content"][0]
+    assert first["id"] == "0"
+    assert first["input"]["path"] == "file"
+    assert len(first["input"]["content"]) < 1000
+    assert history[0]["content"][0].input["content"] == "x" * 1000
+    assert request[0]["content"][-1] == calls[-1]
 
 
 def test_failed_verification_reaches_real_patch_and_pass(workspace):

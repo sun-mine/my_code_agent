@@ -1,0 +1,38 @@
+{
+    "results": {
+        "tool": {
+            "name": "pytest",
+            "version": "8.4.1"
+        },
+        "summary": {
+            "tests": 2,
+            "passed": 2,
+            "failed": 0,
+            "skipped": 0,
+            "pending": 0,
+            "other": 0,
+            "start": 1796725145.3760114,
+            "stop": 1796725145.4024496
+        },
+        "tests": [
+            {
+                "name": "test_state.py::test_hello_file_exists",
+                "status": "passed",
+                "duration": 0.00016887499999995725,
+                "start": 1796725145.4018633,
+                "stop": 1796725145.4021275,
+                "retries": 0,
+                "file_path": "test_state.py"
+            },
+            {
+                "name": "test_state.py::test_hello_file_contents",
+                "status": "passed",
+                "duration": 0.0001373329999978523,
+                "start": 1796725145.4021997,
+                "stop": 1796725145.4023843,
+                "retries": 0,
+                "file_path": "test_state.py"
+            }
+        ]
+    }
+}

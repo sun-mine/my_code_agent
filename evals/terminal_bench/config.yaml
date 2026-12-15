@@ -1,0 +1,11 @@
+# Harbor Hub revision 5 (Terminal-Bench v4.1.0).
+dataset: terminal-bench/terminal-bench@5
+agent:
+  max_steps: 100
+  max_tool_calls: 200
+  timeout: 900
+modes:
+  smoke: {limit: 1, concurrency: 1, attempts: 1}
+  small: {limit: 10, concurrency: 2, attempts: 1}
+  full: {limit: null, concurrency: 4, attempts: 1}
+  ablation: {limit: 10, concurrency: 2, attempts: 1}

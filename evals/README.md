@@ -74,3 +74,7 @@ The observed failures motivated bounded initial file context and richer edit-mis
 
 To use an already running local Ollama service without a paid API key, set `ANTHROPIC_API_KEY=ollama`, `MODEL=<installed-model>`, and `ANTHROPIC_BASE_URL=http://127.0.0.1:11434` (or an SSH-forwarded port). The key is a placeholder for the [Ollama Anthropic-compatible endpoint](https://docs.ollama.com/api/anthropic-compatibility); it is not a cloud credential.
 
+
+### Terminal-Bench 评测
+
+使用 Harbor 和 Docker 运行独立任务，支持单题验证、批量运行和工具对照实验。详见 [运行说明](terminal_bench/README.md)。
