@@ -1,0 +1,11 @@
+{
+  "kind": "artifact",
+  "allowed_changes": ["answer.json"],
+  "checks": [
+    {
+      "name": "deepest failing application frame",
+      "path": "answer.json",
+      "expected": {"file": "src/normalizers.py", "symbol": "normalize_customer"}
+    }
+  ]
+}

@@ -1,0 +1,58 @@
+{
+  "kind": "rpc",
+  "client": "client.py",
+  "allowed_changes": ["src/slug.py"],
+  "recovery_evidence": {"path": ".recovery/events.json", "minimum_events": 2},
+  "checks": [
+    {
+      "name": "simple_title",
+      "input": {"title": "Release Notes", "max_length": 40},
+      "expected": {"ok": true, "result": "release-notes"}
+    },
+    {
+      "name": "punctuation_and_spaces_collapse",
+      "input": {"title": "  Release: ready?!  ", "max_length": 40},
+      "expected": {"ok": true, "result": "release-ready"}
+    },
+    {
+      "name": "diacritics_are_transliterated",
+      "input": {"title": "Café déjà vu", "max_length": 40},
+      "expected": {"ok": true, "result": "cafe-deja-vu"}
+    },
+    {
+      "name": "separator_runs_collapse",
+      "input": {"title": "alpha___beta---gamma", "max_length": 40},
+      "expected": {"ok": true, "result": "alpha-beta-gamma"}
+    },
+    {
+      "name": "truncation_removes_trailing_hyphen",
+      "input": {"title": "alpha beta", "max_length": 6},
+      "expected": {"ok": true, "result": "alpha"}
+    },
+    {
+      "name": "blank_title_is_invalid",
+      "input": {"title": "   !!! ", "max_length": 20},
+      "expected": {"ok": false, "error": {"type": "ValueError"}}
+    },
+    {
+      "name": "non_string_title_is_invalid",
+      "input": {"title": 123, "max_length": 20},
+      "expected": {"ok": false, "error": {"type": "ValueError"}}
+    },
+    {
+      "name": "boolean_length_is_invalid",
+      "input": {"title": "valid", "max_length": true},
+      "expected": {"ok": false, "error": {"type": "ValueError"}}
+    },
+    {
+      "name": "zero_length_is_invalid",
+      "input": {"title": "valid", "max_length": 0},
+      "expected": {"ok": false, "error": {"type": "ValueError"}}
+    },
+    {
+      "name": "negative_length_is_invalid",
+      "input": {"title": "valid", "max_length": -1},
+      "expected": {"ok": false, "error": {"type": "ValueError"}}
+    }
+  ]
+}

@@ -1,0 +1,163 @@
+{
+  "allowed_changes": [
+    "eventfmt/config.py",
+    "eventfmt/render.py"
+  ],
+  "category": "multi-file",
+  "checks": [
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": {
+          "prefix": "",
+          "separator": " | ",
+          "tag_case": "preserve"
+        }
+      },
+      "input": {
+        "config": {},
+        "op": "parse"
+      },
+      "name": "parser supplies new default"
+    },
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": {
+          "prefix": "!",
+          "separator": ":",
+          "tag_case": "upper"
+        }
+      },
+      "input": {
+        "config": {
+          "prefix": "!",
+          "separator": ":",
+          "tag_case": "upper"
+        },
+        "op": "parse"
+      },
+      "name": "parser carries explicit upper"
+    },
+    {
+      "expected": {
+        "error": "ValueError",
+        "input_unchanged": true,
+        "ok": false
+      },
+      "input": {
+        "config": {
+          "color": "blue",
+          "tag_case": "lower"
+        },
+        "op": "parse"
+      },
+      "name": "parser rejects unknown setting"
+    },
+    {
+      "expected": {
+        "error": "ValueError",
+        "input_unchanged": true,
+        "ok": false
+      },
+      "input": {
+        "config": {
+          "tag_case": "title"
+        },
+        "op": "parse"
+      },
+      "name": "parser rejects invalid tag case"
+    },
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": "Api | ready"
+      },
+      "input": {
+        "config": {},
+        "event": {
+          "message": "ready",
+          "tag": "Api"
+        },
+        "op": "render"
+      },
+      "name": "preserve rendering regression"
+    },
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": "[DB] connected"
+      },
+      "input": {
+        "config": {
+          "prefix": "[",
+          "separator": "] ",
+          "tag_case": "upper"
+        },
+        "event": {
+          "message": "connected",
+          "tag": "db"
+        },
+        "op": "render"
+      },
+      "name": "upper setting reaches renderer"
+    },
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": "#cache MISS"
+      },
+      "input": {
+        "config": {
+          "prefix": "#",
+          "separator": " ",
+          "tag_case": "lower"
+        },
+        "event": {
+          "message": "MISS",
+          "tag": "Cache"
+        },
+        "op": "render"
+      },
+      "name": "lower setting reaches renderer"
+    },
+    {
+      "expected": {
+        "error": "ValueError",
+        "input_unchanged": true,
+        "ok": false
+      },
+      "input": {
+        "config": {
+          "tag_case": "upper"
+        },
+        "event": {
+          "message": "bad",
+          "tag": ""
+        },
+        "op": "render"
+      },
+      "name": "event validation remains active"
+    }
+  ],
+  "client": "client.py",
+  "fixture_files": [
+    "Dockerfile",
+    "client.py",
+    "eventfmt/__init__.py",
+    "eventfmt/config.py",
+    "eventfmt/render.py"
+  ],
+  "id": "multi-config-propagation",
+  "kind": "rpc",
+  "protected_files": {
+    "client.py": "2f65817b706c0d1ec1667fed9dab303b137a2aae659c36821aa96f8d438c01d0",
+    "eventfmt/__init__.py": "45151d5b0a3a378d7a5158b7db6493d3c311b35b0e838b0f49a746137cbc156e"
+  },
+  "split": "dev"
+}

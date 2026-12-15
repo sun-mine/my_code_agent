@@ -50,3 +50,22 @@ small 上限 10 题，full 默认全部。删除 --dry-run 才会开始实际执
 本地报告按已有 trial 统计，尚未生成结果文件的尝试不计入。异常与无评分单列，有缺失评分或任一题尝试数不足时对应 Pass@k 显示 N/A。统计先按题算 1-C(n-c,k)/C(n,k)，再跨题平均。Token 覆盖返回用量的主循环、压缩和子智能体请求，工具次数和轮数按主循环事件记录。耗时是 CLI 执行时间。无费用数据时不估算价格。自定义事件日志用于排障，未转换为 ATIF 排行榜提交格式。
 
 离线测试可运行 `python -m pip install pytest` 和 `python -m pytest -q tests/test_terminal_bench.py`，模型响应和 Docker 环境均模拟。
+
+## 有预算上限的首次试跑
+
+`config.resume-smoke.yaml` 单独固定 Terminal-Bench 2.1 的 Hub revision 6，适合先检查读取文件、调用命令、写入结果和官方评分是否连通。它与上面的 4.1 配置、既有 `vf2-speedup-networkx` 记录分别统计。
+
+```bash
+python -m evals.terminal_bench.runner run \
+  --config evals/terminal_bench/config.resume-smoke.yaml \
+  --mode smoke --task log-summary-date-ranges --profile full \
+  --attempts 1 --concurrency 1 --max-tokens 100000
+```
+
+这次只尝试一道日志统计题：30 轮、60 次工具调用、Agent 时间预算 300 秒。`--max-tokens 100000` 当前只约束循环累计的 `usage.input_tokens + usage.output_tokens`；指标记录还会加上缓存 token，因此报告总量可能超过 10 万。这不是供应商账单的硬限额，正式做等 token 预算对照前须统一两处口径。环境构建和评分另计耗时。首次可在命令末尾加 `--dry-run` 核对参数。
+
+单题通过只证明该任务完成，不能写成整套 Terminal-Bench 通过率。后续应在看到结果前冻结题单，对 `bash` 与 `full` 使用相同模型、任务、预算和尝试次数，保留失败及环境异常，分别报告完成率、实际耗时、token 和工具调用数。重复运行同一道开发题的结果不能当作未见任务的泛化证据。
+
+## 使用自己的题目
+
+`run --path 本地题目目录` 复用同一 Agent 适配器，`oracle --path 本地题目目录` 检查该题参考解。完整的分页修复示例、目录职责和运行命令见 [自建评测集](../custom/README.md)。本地任务结果的作业名带 `custom`，与公开基准分别记录。

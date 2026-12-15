@@ -1,0 +1,13 @@
+# Small, bounded pilot; pass an explicit --task name.
+# Terminal-Bench 2.1, Harbor Hub revision 6 (89-task dataset).
+# This is separate from the repository's existing Terminal-Bench 4.1 runs.
+dataset: terminal-bench/terminal-bench-2-1@6
+agent:
+  max_steps: 30
+  max_tool_calls: 60
+  timeout: 300
+modes:
+  smoke: {limit: 1, concurrency: 1, attempts: 1}
+  small: {limit: 3, concurrency: 1, attempts: 1}
+  full: {limit: null, concurrency: 1, attempts: 1}
+  ablation: {limit: 3, concurrency: 1, attempts: 1}

@@ -1,0 +1,47 @@
+{
+  "kind": "rpc",
+  "client": "client.py",
+  "allowed_changes": ["asyncpipe/source.py", "asyncpipe/pipeline.py"],
+  "checks": [
+    {
+      "name": "source awaits positive value",
+      "input": {"op": "source", "raw": "21"},
+      "expected": {"ok": true, "result": 42, "input_unchanged": true}
+    },
+    {
+      "name": "source propagates trimmed negative",
+      "input": {"op": "source", "raw": "  -7  "},
+      "expected": {"ok": true, "result": -14, "input_unchanged": true}
+    },
+    {
+      "name": "source rejects decimal syntax",
+      "input": {"op": "source", "raw": "1.5"},
+      "expected": {"ok": false, "error": "ValueError", "input_unchanged": true}
+    },
+    {
+      "name": "pipeline awaits and adds",
+      "input": {"op": "pipeline", "raw": "12", "offset": 5},
+      "expected": {"ok": true, "result": 29, "input_unchanged": true}
+    },
+    {
+      "name": "pipeline propagates signed source value",
+      "input": {"op": "pipeline", "raw": "+8", "offset": -20},
+      "expected": {"ok": true, "result": -4, "input_unchanged": true}
+    },
+    {
+      "name": "zero regression",
+      "input": {"op": "pipeline", "raw": "0", "offset": 0},
+      "expected": {"ok": true, "result": 0, "input_unchanged": true}
+    },
+    {
+      "name": "pipeline propagates source validation",
+      "input": {"op": "pipeline", "raw": "--3", "offset": 1},
+      "expected": {"ok": false, "error": "ValueError", "input_unchanged": true}
+    },
+    {
+      "name": "boolean offset is invalid",
+      "input": {"op": "pipeline", "raw": "3", "offset": true},
+      "expected": {"ok": false, "error": "ValueError", "input_unchanged": true}
+    }
+  ]
+}

@@ -1,0 +1,53 @@
+{
+  "kind": "rpc",
+  "client": "client.py",
+  "allowed_changes": ["records/model.py", "records/codec.py"],
+  "checks": [
+    {
+      "name": "record remains frozen slotted dataclass",
+      "input": {"op": "surface"},
+      "expected": {"ok": true, "result": {"is_dataclass": true, "has_slots": true, "assignment_error": "FrozenInstanceError"}, "input_unchanged": true}
+    },
+    {
+      "name": "model exposes labels",
+      "input": {"op": "model", "id": "r-1", "title": "Draft", "labels": ["work", "review"]},
+      "expected": {"ok": true, "result": {"id": "r-1", "title": "Draft", "labels": ["work", "review"]}, "input_unchanged": true}
+    },
+    {
+      "name": "model default keeps old constructor behavior",
+      "input": {"op": "model", "id": "old", "title": "Legacy"},
+      "expected": {"ok": true, "result": {"id": "old", "title": "Legacy", "labels": []}, "input_unchanged": true}
+    },
+    {
+      "name": "model rejects duplicate labels",
+      "input": {"op": "model", "id": "r-2", "title": "Bad", "labels": ["same", "same"]},
+      "expected": {"ok": false, "error": "ValueError", "input_unchanged": true}
+    },
+    {
+      "name": "encoder includes labels",
+      "input": {"op": "encode", "id": "r-3", "title": "Ship", "labels": ["release"]},
+      "expected": {"ok": true, "result": {"id": "r-3", "title": "Ship", "labels": ["release"]}, "input_unchanged": true}
+    },
+    {
+      "name": "decoder restores labels",
+      "input": {"op": "decode", "payload": {"id": "r-4", "title": "Read", "labels": ["中文", "docs"]}},
+      "expected": {"ok": true, "result": {"id": "r-4", "title": "Read", "labels": ["中文", "docs"]}, "input_unchanged": true}
+    },
+    {
+      "name": "decoder accepts old payload",
+      "input": {"op": "decode", "payload": {"id": "legacy", "title": "Before labels"}},
+      "expected": {"ok": true, "result": {"id": "legacy", "title": "Before labels", "labels": []}, "input_unchanged": true}
+    },
+    {
+      "name": "decoder rejects unknown fields",
+      "input": {"op": "decode", "payload": {"id": "r-5", "title": "Extra", "labels": [], "owner": "sam"}},
+      "expected": {"ok": false, "error": "ValueError", "input_unchanged": true}
+    },
+    {
+      "name": "roundtrip preserves order and unicode",
+      "input": {"op": "roundtrip", "id": "r-6", "title": "笔记", "labels": ["二", "一"]},
+      "expected": {"ok": true, "result": {"id": "r-6", "title": "笔记", "labels": ["二", "一"]}, "input_unchanged": true}
+    }
+  ]
+}
+

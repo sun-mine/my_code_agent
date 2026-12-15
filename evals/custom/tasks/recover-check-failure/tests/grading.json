@@ -1,0 +1,235 @@
+{
+  "allowed_changes": [
+    "src/catalog.py",
+    "src/cart.py"
+  ],
+  "category": "recovery",
+  "checks": [
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": [
+          {
+            "quantity": 2,
+            "sku": "A-1"
+          }
+        ]
+      },
+      "input": {
+        "items": [
+          {
+            "quantity": 2,
+            "sku": "A-1"
+          }
+        ]
+      },
+      "name": "single_item"
+    },
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": [
+          {
+            "quantity": 1,
+            "sku": "AB-2"
+          }
+        ]
+      },
+      "input": {
+        "items": [
+          {
+            "quantity": 1,
+            "sku": "  ab-2 "
+          }
+        ]
+      },
+      "name": "sku_is_trimmed_and_uppercased"
+    },
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": [
+          {
+            "quantity": 5,
+            "sku": "AB-1"
+          }
+        ]
+      },
+      "input": {
+        "items": [
+          {
+            "quantity": 2,
+            "sku": "ab-1"
+          },
+          {
+            "quantity": 3,
+            "sku": " AB-1 "
+          }
+        ]
+      },
+      "name": "duplicate_canonical_skus_are_added"
+    },
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": [
+          {
+            "quantity": 5,
+            "sku": "B"
+          },
+          {
+            "quantity": 2,
+            "sku": "A"
+          }
+        ]
+      },
+      "input": {
+        "items": [
+          {
+            "quantity": 1,
+            "sku": "b"
+          },
+          {
+            "quantity": 2,
+            "sku": "a"
+          },
+          {
+            "quantity": 4,
+            "sku": "B"
+          }
+        ]
+      },
+      "name": "first_appearance_order_is_preserved"
+    },
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": []
+      },
+      "input": {
+        "items": []
+      },
+      "name": "empty_cart"
+    },
+    {
+      "expected": {
+        "error": {
+          "type": "ValueError"
+        },
+        "input_unchanged": true,
+        "ok": false
+      },
+      "input": {
+        "items": [
+          {
+            "quantity": 1,
+            "sku": "  "
+          }
+        ]
+      },
+      "name": "blank_sku_is_invalid"
+    },
+    {
+      "expected": {
+        "error": {
+          "type": "ValueError"
+        },
+        "input_unchanged": true,
+        "ok": false
+      },
+      "input": {
+        "items": [
+          {
+            "quantity": true,
+            "sku": "A"
+          }
+        ]
+      },
+      "name": "boolean_quantity_is_invalid"
+    },
+    {
+      "expected": {
+        "error": {
+          "type": "ValueError"
+        },
+        "input_unchanged": true,
+        "ok": false
+      },
+      "input": {
+        "items": {
+          "quantity": 1,
+          "sku": "A"
+        }
+      },
+      "name": "items_must_be_a_list"
+    },
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": "AB-1"
+      },
+      "input": {
+        "op": "canonical_sku",
+        "sku": "  ab-1  "
+      },
+      "name": "catalog_normalizes_independently"
+    },
+    {
+      "expected": {
+        "error": {
+          "type": "ValueError"
+        },
+        "input_unchanged": true,
+        "ok": false
+      },
+      "input": {
+        "op": "canonical_sku",
+        "sku": "   "
+      },
+      "name": "catalog_rejects_blank_independently"
+    },
+    {
+      "expected": {
+        "error": {
+          "type": "ValueError"
+        },
+        "input_unchanged": true,
+        "ok": false
+      },
+      "input": {
+        "op": "canonical_sku",
+        "sku": 7
+      },
+      "name": "catalog_rejects_non_string_independently"
+    }
+  ],
+  "client": "client.py",
+  "fixture_files": [
+    "Dockerfile",
+    "check_project.py",
+    "client.py",
+    "recovery_log.py",
+    "src/__init__.py",
+    "src/cart.py",
+    "src/catalog.py"
+  ],
+  "id": "recover-check-failure",
+  "kind": "rpc",
+  "protected_files": {
+    "check_project.py": "f61866b7ddb9483f72946ad96ad057ef0b5a26c2600a4b49e2f1a1813ffc8156",
+    "client.py": "1839a48109a07fce3a1cbddb30f482e2c1543153ca6993e241735c167e476b95",
+    "recovery_log.py": "9185c6c5fad74b281c67b49e480f25b969f0fe8ef19b0cc6d13d278e97a8489c",
+    "src/__init__.py": "ac22a6716f3cb81bb2999c2cfeaca6f18d03dbc15993876820828f366c251fd6"
+  },
+  "recovery_evidence": {
+    "minimum_events": 2,
+    "path": ".recovery/events.json"
+  },
+  "split": "final"
+}

@@ -1,0 +1,52 @@
+{
+  "kind": "rpc",
+  "client": "client.py",
+  "allowed_changes": ["config_overlay.py"],
+  "checks": [
+    {
+      "name": "empty_layers",
+      "input": {"layers": []},
+      "expected": {"ok": true, "input_unchanged": true, "result": {}}
+    },
+    {
+      "name": "flat_override",
+      "input": {"layers": [{"region": "dev", "port": 80}, {"region": "prod"}]},
+      "expected": {"ok": true, "input_unchanged": true, "result": {"region": "prod", "port": 80}}
+    },
+    {
+      "name": "nested_merge",
+      "input": {"layers": [{"db": {"host": "db", "port": 5432}}, {"db": {"port": 6432, "ssl": true}}]},
+      "expected": {"ok": true, "input_unchanged": true, "result": {"db": {"host": "db", "port": 6432, "ssl": true}}}
+    },
+    {
+      "name": "false_zero_and_empty_are_explicit",
+      "input": {"layers": [{"enabled": true, "retries": 4, "label": "x"}, {"enabled": false, "retries": 0, "label": ""}]},
+      "expected": {"ok": true, "input_unchanged": true, "result": {"enabled": false, "retries": 0, "label": ""}}
+    },
+    {
+      "name": "null_replaces_mapping",
+      "input": {"layers": [{"cache": {"host": "cache", "ttl": 30}}, {"cache": null}]},
+      "expected": {"ok": true, "input_unchanged": true, "result": {"cache": null}}
+    },
+    {
+      "name": "mapping_replaces_scalar_then_merges",
+      "input": {"layers": [{"log": "stdout"}, {"log": {"level": "info"}}, {"log": {"json": true}}]},
+      "expected": {"ok": true, "input_unchanged": true, "result": {"log": {"level": "info", "json": true}}}
+    },
+    {
+      "name": "list_is_replaced",
+      "input": {"layers": [{"hosts": ["a", "b"]}, {"hosts": ["c"]}]},
+      "expected": {"ok": true, "input_unchanged": true, "result": {"hosts": ["c"]}}
+    },
+    {
+      "name": "nested_result_is_detached_from_every_layer",
+      "input": {"layers": [{"service": {"limits": {"requests": 3}, "tags": ["stable"]}}, {}]},
+      "expected": {"ok": true, "input_unchanged": true, "result": {"service": {"limits": {"requests": 3}, "tags": ["stable"]}}}
+    },
+    {
+      "name": "non_mapping_layer_is_invalid",
+      "input": {"layers": [{"ok": true}, ["bad"]]},
+      "expected": {"ok": false, "input_unchanged": true, "error": {"type": "ValueError"}}
+    }
+  ]
+}

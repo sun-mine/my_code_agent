@@ -1,0 +1,10 @@
+# Budgets for first-party tasks; --path selects the task source.
+agent:
+  max_steps: 30
+  max_tool_calls: 60
+  timeout: 300
+modes:
+  smoke: {limit: 1, concurrency: 1, attempts: 1}
+  small: {limit: 5, concurrency: 1, attempts: 1}
+  full: {limit: null, concurrency: 1, attempts: 1}
+  ablation: {limit: null, concurrency: 1, attempts: 1}

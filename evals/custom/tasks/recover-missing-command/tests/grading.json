@@ -1,0 +1,154 @@
+{
+  "allowed_changes": [
+    "src/slug.py"
+  ],
+  "category": "recovery",
+  "checks": [
+    {
+      "expected": {
+        "ok": true,
+        "result": "release-notes"
+      },
+      "input": {
+        "max_length": 40,
+        "title": "Release Notes"
+      },
+      "name": "simple_title"
+    },
+    {
+      "expected": {
+        "ok": true,
+        "result": "release-ready"
+      },
+      "input": {
+        "max_length": 40,
+        "title": "  Release: ready?!  "
+      },
+      "name": "punctuation_and_spaces_collapse"
+    },
+    {
+      "expected": {
+        "ok": true,
+        "result": "cafe-deja-vu"
+      },
+      "input": {
+        "max_length": 40,
+        "title": "Café déjà vu"
+      },
+      "name": "diacritics_are_transliterated"
+    },
+    {
+      "expected": {
+        "ok": true,
+        "result": "alpha-beta-gamma"
+      },
+      "input": {
+        "max_length": 40,
+        "title": "alpha___beta---gamma"
+      },
+      "name": "separator_runs_collapse"
+    },
+    {
+      "expected": {
+        "ok": true,
+        "result": "alpha"
+      },
+      "input": {
+        "max_length": 6,
+        "title": "alpha beta"
+      },
+      "name": "truncation_removes_trailing_hyphen"
+    },
+    {
+      "expected": {
+        "error": {
+          "type": "ValueError"
+        },
+        "ok": false
+      },
+      "input": {
+        "max_length": 20,
+        "title": "   !!! "
+      },
+      "name": "blank_title_is_invalid"
+    },
+    {
+      "expected": {
+        "error": {
+          "type": "ValueError"
+        },
+        "ok": false
+      },
+      "input": {
+        "max_length": 20,
+        "title": 123
+      },
+      "name": "non_string_title_is_invalid"
+    },
+    {
+      "expected": {
+        "error": {
+          "type": "ValueError"
+        },
+        "ok": false
+      },
+      "input": {
+        "max_length": true,
+        "title": "valid"
+      },
+      "name": "boolean_length_is_invalid"
+    },
+    {
+      "expected": {
+        "error": {
+          "type": "ValueError"
+        },
+        "ok": false
+      },
+      "input": {
+        "max_length": 0,
+        "title": "valid"
+      },
+      "name": "zero_length_is_invalid"
+    },
+    {
+      "expected": {
+        "error": {
+          "type": "ValueError"
+        },
+        "ok": false
+      },
+      "input": {
+        "max_length": -1,
+        "title": "valid"
+      },
+      "name": "negative_length_is_invalid"
+    }
+  ],
+  "client": "client.py",
+  "fixture_files": [
+    "Dockerfile",
+    "check_stdlib.py",
+    "client.py",
+    "recovery_log.py",
+    "src/__init__.py",
+    "src/slug.py",
+    "test_slug.py",
+    "validate.sh"
+  ],
+  "id": "recover-missing-command",
+  "kind": "rpc",
+  "protected_files": {
+    "check_stdlib.py": "aa694a2e291db8b7a78ef9f065096ed31c0be60a097fd79d79dfdcbf7b2c3f47",
+    "client.py": "48029f87ce2b49b5650206795ed1f6df8d0fd826941c3b3976ef0e93f22d1d99",
+    "recovery_log.py": "5005fd1a8a84edea867c6aa7ce9852346e6a9ed10f91667cdfc3299da2ee8fa4",
+    "src/__init__.py": "1d1931e109bec947c0476d2516b824ddb34c720f4440fec08b5479c8452fd2cd",
+    "test_slug.py": "95c70a9f533120a54c7102969e7b6537630c2d5008f1914286d1b7b2a7f7bda5",
+    "validate.sh": "f2dcdbf74be8f48716c23c891f3a730d92a8a95c3d320a858d2915788f04f001"
+  },
+  "recovery_evidence": {
+    "minimum_events": 2,
+    "path": ".recovery/events.json"
+  },
+  "split": "dev"
+}

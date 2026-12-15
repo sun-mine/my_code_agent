@@ -1,0 +1,475 @@
+{
+  "kind": "rpc",
+  "client": "client.py",
+  "allowed_changes": [
+    "src/pagination.py"
+  ],
+  "visible_tests": [
+    "test_pagination"
+  ],
+  "visible_test_count": 3,
+  "checks": [
+    {
+      "name": "first page",
+      "input": {
+        "items": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "page": 1,
+        "page_size": 3
+      },
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": [
+          0,
+          1,
+          2
+        ]
+      }
+    },
+    {
+      "name": "middle page",
+      "input": {
+        "items": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "page": 2,
+        "page_size": 3
+      },
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": [
+          3,
+          4,
+          5
+        ]
+      }
+    },
+    {
+      "name": "partial final page",
+      "input": {
+        "items": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "page": 4,
+        "page_size": 3
+      },
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": [
+          9
+        ]
+      }
+    },
+    {
+      "name": "beyond final page",
+      "input": {
+        "items": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        "page": 5,
+        "page_size": 3
+      },
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": []
+      }
+    },
+    {
+      "name": "empty input",
+      "input": {
+        "items": [],
+        "page": 7,
+        "page_size": 4
+      },
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": []
+      }
+    },
+    {
+      "name": "oversized page",
+      "input": {
+        "items": [
+          "x",
+          "y"
+        ],
+        "page": 1,
+        "page_size": 20
+      },
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": [
+          "x",
+          "y"
+        ]
+      }
+    },
+    {
+      "name": "exact final page",
+      "input": {
+        "items": [
+          0,
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        "page": 2,
+        "page_size": 3
+      },
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": [
+          3,
+          4,
+          5
+        ]
+      }
+    },
+    {
+      "name": "nested values stay intact",
+      "input": {
+        "items": [
+          [
+            1
+          ],
+          {
+            "name": "two"
+          },
+          [
+            3
+          ]
+        ],
+        "page": 1,
+        "page_size": 2
+      },
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": [
+          [
+            1
+          ],
+          {
+            "name": "two"
+          }
+        ]
+      }
+    },
+    {
+      "name": "page=0",
+      "input": {
+        "items": [
+          1
+        ],
+        "page": 0,
+        "page_size": 1
+      },
+      "expected": {
+        "error": "ValueError",
+        "input_unchanged": true,
+        "ok": false
+      }
+    },
+    {
+      "name": "page_size=0",
+      "input": {
+        "items": [
+          1
+        ],
+        "page": 1,
+        "page_size": 0
+      },
+      "expected": {
+        "error": "ValueError",
+        "input_unchanged": true,
+        "ok": false
+      }
+    },
+    {
+      "name": "page=-1",
+      "input": {
+        "items": [
+          1
+        ],
+        "page": -1,
+        "page_size": 1
+      },
+      "expected": {
+        "error": "ValueError",
+        "input_unchanged": true,
+        "ok": false
+      }
+    },
+    {
+      "name": "page_size=-1",
+      "input": {
+        "items": [
+          1
+        ],
+        "page": 1,
+        "page_size": -1
+      },
+      "expected": {
+        "error": "ValueError",
+        "input_unchanged": true,
+        "ok": false
+      }
+    },
+    {
+      "name": "page=1.0",
+      "input": {
+        "items": [
+          1
+        ],
+        "page": 1.0,
+        "page_size": 1
+      },
+      "expected": {
+        "error": "ValueError",
+        "input_unchanged": true,
+        "ok": false
+      }
+    },
+    {
+      "name": "page_size=1.0",
+      "input": {
+        "items": [
+          1
+        ],
+        "page": 1,
+        "page_size": 1.0
+      },
+      "expected": {
+        "error": "ValueError",
+        "input_unchanged": true,
+        "ok": false
+      }
+    },
+    {
+      "name": "page='1'",
+      "input": {
+        "items": [
+          1
+        ],
+        "page": "1",
+        "page_size": 1
+      },
+      "expected": {
+        "error": "ValueError",
+        "input_unchanged": true,
+        "ok": false
+      }
+    },
+    {
+      "name": "page_size='1'",
+      "input": {
+        "items": [
+          1
+        ],
+        "page": 1,
+        "page_size": "1"
+      },
+      "expected": {
+        "error": "ValueError",
+        "input_unchanged": true,
+        "ok": false
+      }
+    },
+    {
+      "name": "page=True",
+      "input": {
+        "items": [
+          1
+        ],
+        "page": true,
+        "page_size": 1
+      },
+      "expected": {
+        "error": "ValueError",
+        "input_unchanged": true,
+        "ok": false
+      }
+    },
+    {
+      "name": "page_size=True",
+      "input": {
+        "items": [
+          1
+        ],
+        "page": 1,
+        "page_size": true
+      },
+      "expected": {
+        "error": "ValueError",
+        "input_unchanged": true,
+        "ok": false
+      }
+    },
+    {
+      "name": "page=False",
+      "input": {
+        "items": [
+          1
+        ],
+        "page": false,
+        "page_size": 1
+      },
+      "expected": {
+        "error": "ValueError",
+        "input_unchanged": true,
+        "ok": false
+      }
+    },
+    {
+      "name": "page_size=False",
+      "input": {
+        "items": [
+          1
+        ],
+        "page": 1,
+        "page_size": false
+      },
+      "expected": {
+        "error": "ValueError",
+        "input_unchanged": true,
+        "ok": false
+      }
+    },
+    {
+      "name": "page=None",
+      "input": {
+        "items": [
+          1
+        ],
+        "page": null,
+        "page_size": 1
+      },
+      "expected": {
+        "error": "ValueError",
+        "input_unchanged": true,
+        "ok": false
+      }
+    },
+    {
+      "name": "page_size=None",
+      "input": {
+        "items": [
+          1
+        ],
+        "page": 1,
+        "page_size": null
+      },
+      "expected": {
+        "error": "ValueError",
+        "input_unchanged": true,
+        "ok": false
+      }
+    },
+    {
+      "name": "page=[]",
+      "input": {
+        "items": [
+          1
+        ],
+        "page": [],
+        "page_size": 1
+      },
+      "expected": {
+        "error": "ValueError",
+        "input_unchanged": true,
+        "ok": false
+      }
+    },
+    {
+      "name": "page_size=[]",
+      "input": {
+        "items": [
+          1
+        ],
+        "page": 1,
+        "page_size": []
+      },
+      "expected": {
+        "error": "ValueError",
+        "input_unchanged": true,
+        "ok": false
+      }
+    },
+    {
+      "name": "page={}",
+      "input": {
+        "items": [
+          1
+        ],
+        "page": {},
+        "page_size": 1
+      },
+      "expected": {
+        "error": "ValueError",
+        "input_unchanged": true,
+        "ok": false
+      }
+    },
+    {
+      "name": "page_size={}",
+      "input": {
+        "items": [
+          1
+        ],
+        "page": 1,
+        "page_size": {}
+      },
+      "expected": {
+        "error": "ValueError",
+        "input_unchanged": true,
+        "ok": false
+      }
+    }
+  ]
+}

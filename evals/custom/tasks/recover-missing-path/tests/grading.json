@@ -1,0 +1,173 @@
+{
+  "allowed_changes": [
+    "service/profile.py"
+  ],
+  "category": "recovery",
+  "checks": [
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": {
+          "active": true,
+          "display_name": "Ada King Lovelace"
+        }
+      },
+      "input": {
+        "record": {
+          "active": true,
+          "first_name": "Ada",
+          "last_name": "Lovelace",
+          "middle_name": "King"
+        }
+      },
+      "name": "full_name_with_middle"
+    },
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": {
+          "active": false,
+          "display_name": "Ada Lovelace"
+        }
+      },
+      "input": {
+        "record": {
+          "active": false,
+          "first_name": "Ada",
+          "last_name": "Lovelace"
+        }
+      },
+      "name": "missing_middle_has_single_separator"
+    },
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": {
+          "active": true,
+          "display_name": "Grace Hopper"
+        }
+      },
+      "input": {
+        "record": {
+          "active": true,
+          "first_name": "Grace",
+          "last_name": "Hopper",
+          "middle_name": null
+        }
+      },
+      "name": "null_middle_is_omitted"
+    },
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": {
+          "active": true,
+          "display_name": "Lin Zhao"
+        }
+      },
+      "input": {
+        "record": {
+          "active": true,
+          "first_name": "  Lin ",
+          "last_name": " Zhao  ",
+          "middle_name": "  "
+        }
+      },
+      "name": "names_are_trimmed"
+    },
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": {
+          "active": false,
+          "display_name": "李 雷"
+        }
+      },
+      "input": {
+        "record": {
+          "active": false,
+          "first_name": "李",
+          "last_name": "雷"
+        }
+      },
+      "name": "unicode_is_preserved"
+    },
+    {
+      "expected": {
+        "error": {
+          "type": "ValueError"
+        },
+        "input_unchanged": true,
+        "ok": false
+      },
+      "input": {
+        "record": {
+          "active": true,
+          "first_name": " ",
+          "last_name": "Hopper"
+        }
+      },
+      "name": "blank_required_name_is_invalid"
+    },
+    {
+      "expected": {
+        "error": {
+          "type": "ValueError"
+        },
+        "input_unchanged": true,
+        "ok": false
+      },
+      "input": {
+        "record": {
+          "active": 0,
+          "first_name": "Grace",
+          "last_name": "Hopper"
+        }
+      },
+      "name": "numeric_active_is_invalid"
+    },
+    {
+      "expected": {
+        "error": {
+          "type": "ValueError"
+        },
+        "input_unchanged": true,
+        "ok": false
+      },
+      "input": {
+        "record": {
+          "active": true,
+          "first_name": "Grace",
+          "last_name": "Hopper",
+          "middle_name": 7
+        }
+      },
+      "name": "numeric_middle_is_invalid"
+    }
+  ],
+  "client": "client.py",
+  "fixture_files": [
+    "Dockerfile",
+    "check_profile.py",
+    "client.py",
+    "component_manifest.json",
+    "service/__init__.py",
+    "service/api.py",
+    "service/profile.py"
+  ],
+  "id": "recover-missing-path",
+  "kind": "rpc",
+  "protected_files": {
+    "check_profile.py": "7a66b630564795b0bef88cbe57f706420204855936a200a5b37e7ce2c759665a",
+    "client.py": "ff36ac2cf79391f6e2aab6f650ac9592f2e841d79235ccb194b3bd78f77fcbe7",
+    "component_manifest.json": "0a1c072ea9a92276bea47eba0027925bd3fb72545e2d37a31833a63f27679309",
+    "service/__init__.py": "e4073c407d2619862ceb29d6153ac189043a3dcb1cee3089dbf8d8eb43a2b3c2",
+    "service/api.py": "ed30772e6597f62d4339d2043fcb7a6e81af927384a151c8141361459189719b"
+  },
+  "split": "dev"
+}

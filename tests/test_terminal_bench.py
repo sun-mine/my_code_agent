@@ -35,7 +35,7 @@ def test_report_uses_verifier(tmp_path):
         path.mkdir()
         (path / "result.json").write_text(json.dumps({
             "task_name": "<task>", "agent_result": {"metadata": {"outcome": "completed"}},
-            "verifier_result": {"rewards": {"reward": score}}}))
+            "verifier_result": {"rewards": {"reward": score}}, "reward_valid": True}))
     stats = report(tmp_path)
     assert stats["pass@1"] == 0.333333 and stats["pass@3"] == 1
     assert "&lt;task&gt;" in (tmp_path / "report.html").read_text()

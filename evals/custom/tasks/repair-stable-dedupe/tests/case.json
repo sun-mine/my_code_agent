@@ -1,0 +1,57 @@
+{
+  "kind": "rpc",
+  "client": "client.py",
+  "allowed_changes": ["src/dedupe.py"],
+  "checks": [
+    {
+      "name": "strings retain first-seen order",
+      "input": {"items": ["red", "blue", "red", "green", "blue"]},
+      "expected": {"input_unchanged": true, "ok": true, "result": ["red", "blue", "green"]}
+    },
+    {
+      "name": "empty list",
+      "input": {"items": []},
+      "expected": {"input_unchanged": true, "ok": true, "result": []}
+    },
+    {
+      "name": "arrays and objects are supported",
+      "input": {"items": [[1], [1], {"a": 1}, {"a": 1}, [2]]},
+      "expected": {"input_unchanged": true, "ok": true, "result": [[1], {"a": 1}, [2]]}
+    },
+    {
+      "name": "object key order is ignored",
+      "input": {"items": [{"a": 1, "b": 2}, {"b": 2, "a": 1}, {"a": 2, "b": 1}]},
+      "expected": {"input_unchanged": true, "ok": true, "result": [{"a": 1, "b": 2}, {"a": 2, "b": 1}]}
+    },
+    {
+      "name": "JSON scalar types remain distinct",
+      "input": {"items": [1, 1.0, true, false, 0, null, null]},
+      "expected": {"input_unchanged": true, "ok": true, "result": [1, 1.0, true, false, 0, null]}
+    },
+    {
+      "name": "deep nested values",
+      "input": {"items": [{"x": [[1], {"y": false}]}, {"x": [[1], {"y": false}]}, {"x": [[1], {"y": true}]}]},
+      "expected": {"input_unchanged": true, "ok": true, "result": [{"x": [[1], {"y": false}]}, {"x": [[1], {"y": true}]}]}
+    },
+    {
+      "name": "string container is rejected",
+      "input": {"items": "aba"},
+      "expected": {"error": "ValueError", "input_unchanged": true, "ok": false}
+    },
+    {
+      "name": "object container is rejected",
+      "input": {"items": {"a": 1}},
+      "expected": {"error": "ValueError", "input_unchanged": true, "ok": false}
+    },
+    {
+      "name": "null container is rejected",
+      "input": {"items": null},
+      "expected": {"error": "ValueError", "input_unchanged": true, "ok": false}
+    },
+    {
+      "name": "boolean container is rejected",
+      "input": {"items": false},
+      "expected": {"error": "ValueError", "input_unchanged": true, "ok": false}
+    }
+  ]
+}

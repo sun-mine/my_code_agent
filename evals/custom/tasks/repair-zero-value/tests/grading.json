@@ -1,0 +1,166 @@
+{
+  "allowed_changes": [
+    "src/quota.py"
+  ],
+  "category": "single-file",
+  "checks": [
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": 0
+      },
+      "input": {
+        "configured": 0,
+        "fallback": 25
+      },
+      "name": "explicit zero is retained"
+    },
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": 25
+      },
+      "input": {
+        "configured": null,
+        "fallback": 25
+      },
+      "name": "null uses fallback"
+    },
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": 7
+      },
+      "input": {
+        "configured": 7,
+        "fallback": 25
+      },
+      "name": "positive configured value wins"
+    },
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": 0
+      },
+      "input": {
+        "configured": null,
+        "fallback": 0
+      },
+      "name": "zero fallback is valid"
+    },
+    {
+      "expected": {
+        "error": "ValueError",
+        "input_unchanged": true,
+        "ok": false
+      },
+      "input": {
+        "configured": -1,
+        "fallback": 10
+      },
+      "name": "negative configured value is rejected"
+    },
+    {
+      "expected": {
+        "error": "ValueError",
+        "input_unchanged": true,
+        "ok": false
+      },
+      "input": {
+        "configured": true,
+        "fallback": 10
+      },
+      "name": "boolean configured value is rejected"
+    },
+    {
+      "expected": {
+        "error": "ValueError",
+        "input_unchanged": true,
+        "ok": false
+      },
+      "input": {
+        "configured": 1.0,
+        "fallback": 10
+      },
+      "name": "float configured value is rejected"
+    },
+    {
+      "expected": {
+        "error": "ValueError",
+        "input_unchanged": true,
+        "ok": false
+      },
+      "input": {
+        "configured": "0",
+        "fallback": 10
+      },
+      "name": "string configured value is rejected"
+    },
+    {
+      "expected": {
+        "error": "ValueError",
+        "input_unchanged": true,
+        "ok": false
+      },
+      "input": {
+        "configured": [],
+        "fallback": 10
+      },
+      "name": "array configured value is rejected"
+    },
+    {
+      "expected": {
+        "error": "ValueError",
+        "input_unchanged": true,
+        "ok": false
+      },
+      "input": {
+        "configured": null,
+        "fallback": -3
+      },
+      "name": "negative fallback is rejected"
+    },
+    {
+      "expected": {
+        "error": "ValueError",
+        "input_unchanged": true,
+        "ok": false
+      },
+      "input": {
+        "configured": 3,
+        "fallback": false
+      },
+      "name": "boolean fallback is rejected even with configured value"
+    },
+    {
+      "expected": {
+        "error": "ValueError",
+        "input_unchanged": true,
+        "ok": false
+      },
+      "input": {
+        "configured": 3,
+        "fallback": 10.0
+      },
+      "name": "float fallback is rejected even with configured value"
+    }
+  ],
+  "client": "client.py",
+  "fixture_files": [
+    "Dockerfile",
+    "client.py",
+    "src/__init__.py",
+    "src/quota.py"
+  ],
+  "id": "repair-zero-value",
+  "kind": "rpc",
+  "protected_files": {
+    "client.py": "a51d109ee887ca6ea88e392278706c3d373be3e01c0c2d6357526eda5bde5229",
+    "src/__init__.py": "a37fb04bfdd54d4426637c132d5e6dd9b5b799a44326247355c199388c35e594"
+  },
+  "split": "dev"
+}

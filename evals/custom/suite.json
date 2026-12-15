@@ -1,0 +1,26 @@
+{
+  "name": "code-agent-custom-20",
+  "version": "1.0.0",
+  "tasks": [
+    {"id": "locate-stacktrace", "category": "file-location", "split": "dev"},
+    {"id": "locate-name-collision", "category": "file-location", "split": "dev"},
+    {"id": "locate-config-precedence", "category": "file-location", "split": "dev"},
+    {"id": "locate-command-dispatch", "category": "file-location", "split": "final"},
+    {"id": "repair-pagination", "category": "single-file", "split": "dev"},
+    {"id": "repair-zero-value", "category": "single-file", "split": "dev"},
+    {"id": "repair-stable-dedupe", "category": "single-file", "split": "final"},
+    {"id": "repair-timeout-units", "category": "single-file", "split": "final"},
+    {"id": "multi-rename-interface", "category": "multi-file", "split": "dev"},
+    {"id": "multi-config-propagation", "category": "multi-file", "split": "dev"},
+    {"id": "multi-record-serialization", "category": "multi-file", "split": "final"},
+    {"id": "multi-async-propagation", "category": "multi-file", "split": "final"},
+    {"id": "feature-log-summary", "category": "feature", "split": "dev"},
+    {"id": "feature-filter-pagination", "category": "feature", "split": "dev"},
+    {"id": "feature-retry-policy", "category": "feature", "split": "dev"},
+    {"id": "feature-config-overlay", "category": "feature", "split": "final"},
+    {"id": "recover-missing-path", "category": "recovery", "split": "dev"},
+    {"id": "recover-missing-command", "category": "recovery", "split": "dev"},
+    {"id": "recover-check-failure", "category": "recovery", "split": "final"},
+    {"id": "recover-transient-check", "category": "recovery", "split": "final"}
+  ]
+}

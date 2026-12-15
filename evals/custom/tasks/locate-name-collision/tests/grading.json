@@ -1,0 +1,38 @@
+{
+  "allowed_changes": [
+    "answer.json"
+  ],
+  "category": "file-location",
+  "checks": [
+    {
+      "expected": {
+        "file": "src/plugins/cloud_export.py",
+        "symbol": "CloudExportCommand"
+      },
+      "name": "replacement selected for export collision",
+      "path": "answer.json"
+    }
+  ],
+  "fixture_files": [
+    "Dockerfile",
+    "diagnostics/plugin-startup.log",
+    "src/__init__.py",
+    "src/plugins/__init__.py",
+    "src/plugins/audit_export.py",
+    "src/plugins/cloud_export.py",
+    "src/plugins/local_export.py",
+    "src/registry.py"
+  ],
+  "id": "locate-name-collision",
+  "kind": "artifact",
+  "protected_files": {
+    "diagnostics/plugin-startup.log": "eba6db4b09c0528ae4943ec2078e719d29b710addc5c8c07778866202dbb052e",
+    "src/__init__.py": "0674589913834816fb169ca4229b79b93f38d8c2f78ca233dff4a92f8a8770e7",
+    "src/plugins/__init__.py": "063a52a2c38571c93db1b8ed77b301cce49f762e128ff0ef90ecc5081558e5ec",
+    "src/plugins/audit_export.py": "81bdbb782d649ff9a87d2d648b9c89bc37ecda54a8971c0fe704aa9ccd2cd247",
+    "src/plugins/cloud_export.py": "47b4fd3f63e2236bf39b9609fd30298726438056f7ab25a4e12f6800502b8654",
+    "src/plugins/local_export.py": "c5d0413f86053fdc1338b6f23e00528f6272ff565c810fef822aca5e66e4deb4",
+    "src/registry.py": "608e32c08972e61b4abddbb60b9153a41e550e37eb3f233e24bd82bc1ffa299e"
+  },
+  "split": "dev"
+}

@@ -1,0 +1,443 @@
+{
+  "allowed_changes": [
+    "item_query.py"
+  ],
+  "category": "feature",
+  "checks": [
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": [
+          {
+            "category": "book",
+            "id": "a",
+            "price": 10
+          }
+        ]
+      },
+      "input": {
+        "category": "book",
+        "items": [
+          {
+            "category": "book",
+            "id": "c",
+            "price": 30
+          },
+          {
+            "category": "book",
+            "id": "a",
+            "price": 10
+          },
+          {
+            "category": "game",
+            "id": "b",
+            "price": 20
+          },
+          {
+            "category": "book",
+            "id": "d",
+            "price": 20
+          }
+        ],
+        "max_price": 25,
+        "order": "price_asc",
+        "page": 1,
+        "page_size": 1
+      },
+      "name": "combined filter sort and first page"
+    },
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": [
+          {
+            "category": "book",
+            "id": "c",
+            "price": 30
+          }
+        ]
+      },
+      "input": {
+        "category": "book",
+        "items": [
+          {
+            "category": "book",
+            "id": "c",
+            "price": 30
+          },
+          {
+            "category": "book",
+            "id": "a",
+            "price": 10
+          },
+          {
+            "category": "game",
+            "id": "b",
+            "price": 20
+          },
+          {
+            "category": "book",
+            "id": "d",
+            "price": 20
+          }
+        ],
+        "max_price": 30,
+        "order": "price_asc",
+        "page": 2,
+        "page_size": 2
+      },
+      "name": "pagination happens after filtering and sorting"
+    },
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": [
+          {
+            "category": "tool",
+            "id": "m",
+            "price": 70
+          },
+          {
+            "category": "tool",
+            "id": "a",
+            "price": 50
+          },
+          {
+            "category": "tool",
+            "id": "z",
+            "price": 50
+          }
+        ]
+      },
+      "input": {
+        "category": null,
+        "items": [
+          {
+            "category": "tool",
+            "id": "z",
+            "price": 50
+          },
+          {
+            "category": "tool",
+            "id": "a",
+            "price": 50
+          },
+          {
+            "category": "tool",
+            "id": "m",
+            "price": 70
+          }
+        ],
+        "max_price": null,
+        "order": "price_desc",
+        "page": 1,
+        "page_size": 5
+      },
+      "name": "descending price keeps ascending id ties"
+    },
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": [
+          {
+            "category": "x",
+            "id": "c",
+            "meta": {
+              "color": "蓝"
+            },
+            "price": 1
+          },
+          {
+            "category": "x",
+            "id": "a",
+            "meta": {
+              "color": "red"
+            },
+            "price": 2
+          }
+        ]
+      },
+      "input": {
+        "category": null,
+        "items": [
+          {
+            "category": "x",
+            "id": "a",
+            "meta": {
+              "color": "red"
+            },
+            "price": 2
+          },
+          {
+            "category": "x",
+            "id": "c",
+            "meta": {
+              "color": "蓝"
+            },
+            "price": 1
+          }
+        ],
+        "max_price": null,
+        "order": "id_desc",
+        "page": 1,
+        "page_size": 2
+      },
+      "name": "id descending preserves extra fields"
+    },
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": [
+          {
+            "category": "x",
+            "id": "one",
+            "price": 0
+          },
+          {
+            "category": "x",
+            "id": "two",
+            "price": 5
+          }
+        ]
+      },
+      "input": {
+        "category": "x",
+        "items": [
+          {
+            "category": "x",
+            "id": "one",
+            "price": 0
+          },
+          {
+            "category": "x",
+            "id": "two",
+            "price": 5
+          },
+          {
+            "category": "x",
+            "id": "three",
+            "price": 6
+          }
+        ],
+        "max_price": 5,
+        "order": "id_asc",
+        "page": 1,
+        "page_size": 10
+      },
+      "name": "maximum price is inclusive"
+    },
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": []
+      },
+      "input": {
+        "category": null,
+        "items": [
+          {
+            "category": "x",
+            "id": "a",
+            "price": 1
+          }
+        ],
+        "max_price": null,
+        "order": "id_asc",
+        "page": 3,
+        "page_size": 2
+      },
+      "name": "page beyond results"
+    },
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": []
+      },
+      "input": {
+        "category": null,
+        "items": [],
+        "max_price": null,
+        "order": "price_asc",
+        "page": 1,
+        "page_size": 4
+      },
+      "name": "empty collection regression"
+    },
+    {
+      "expected": {
+        "error": "ValueError",
+        "input_unchanged": true,
+        "ok": false
+      },
+      "input": {
+        "category": null,
+        "items": [],
+        "max_price": null,
+        "order": "id_asc",
+        "page": true,
+        "page_size": 2
+      },
+      "name": "boolean page is invalid"
+    },
+    {
+      "expected": {
+        "error": "ValueError",
+        "input_unchanged": true,
+        "ok": false
+      },
+      "input": {
+        "category": null,
+        "items": [],
+        "max_price": null,
+        "order": [
+          "id_asc"
+        ],
+        "page": 1,
+        "page_size": 2
+      },
+      "name": "non-string order is invalid"
+    },
+    {
+      "expected": {
+        "error": "ValueError",
+        "input_unchanged": true,
+        "ok": false
+      },
+      "input": {
+        "category": "keep",
+        "items": [
+          {
+            "category": "keep",
+            "id": "good",
+            "price": 1
+          },
+          {
+            "category": "drop",
+            "id": "bad",
+            "price": true
+          }
+        ],
+        "max_price": null,
+        "order": "id_asc",
+        "page": 1,
+        "page_size": 5
+      },
+      "name": "excluded items are still validated"
+    },
+    {
+      "expected": {
+        "error": "ValueError",
+        "input_unchanged": true,
+        "ok": false
+      },
+      "input": {
+        "category": null,
+        "items": [
+          {
+            "category": "x",
+            "id": "same",
+            "price": 1
+          },
+          {
+            "category": "y",
+            "id": "same",
+            "price": 2
+          }
+        ],
+        "max_price": null,
+        "order": "id_asc",
+        "page": 1,
+        "page_size": 5
+      },
+      "name": "duplicate item ids are invalid"
+    },
+    {
+      "expected": {
+        "error": "ValueError",
+        "input_unchanged": true,
+        "ok": false
+      },
+      "input": {
+        "category": null,
+        "items": [
+          {
+            "category": "x",
+            "id": "",
+            "price": 1
+          }
+        ],
+        "max_price": null,
+        "order": "id_asc",
+        "page": 1,
+        "page_size": 5
+      },
+      "name": "empty item id is invalid"
+    },
+    {
+      "expected": {
+        "error": "ValueError",
+        "input_unchanged": true,
+        "ok": false
+      },
+      "input": {
+        "category": "",
+        "items": [],
+        "max_price": null,
+        "order": "id_asc",
+        "page": 1,
+        "page_size": 5
+      },
+      "name": "empty category filter is invalid"
+    },
+    {
+      "expected": {
+        "error": "ValueError",
+        "input_unchanged": true,
+        "ok": false
+      },
+      "input": {
+        "category": null,
+        "items": [],
+        "max_price": -1,
+        "order": "id_asc",
+        "page": 1,
+        "page_size": 5
+      },
+      "name": "negative maximum price is invalid"
+    },
+    {
+      "expected": {
+        "error": "ValueError",
+        "input_unchanged": true,
+        "ok": false
+      },
+      "input": {
+        "category": null,
+        "items": [],
+        "max_price": null,
+        "order": "id_asc",
+        "page": 1,
+        "page_size": 0
+      },
+      "name": "zero page size is invalid"
+    }
+  ],
+  "client": "client.py",
+  "fixture_files": [
+    "Dockerfile",
+    "client.py",
+    "item_query.py"
+  ],
+  "id": "feature-filter-pagination",
+  "kind": "rpc",
+  "protected_files": {
+    "client.py": "e9008e4fb29c6fbab9516d09cecda655c5c0de3c2677aaf7c36451f17c981d8b"
+  },
+  "split": "dev"
+}

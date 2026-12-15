@@ -1,0 +1,67 @@
+{
+  "kind": "rpc",
+  "client": "client.py",
+  "allowed_changes": ["src/quota.py"],
+  "checks": [
+    {
+      "name": "explicit zero is retained",
+      "input": {"configured": 0, "fallback": 25},
+      "expected": {"input_unchanged": true, "ok": true, "result": 0}
+    },
+    {
+      "name": "null uses fallback",
+      "input": {"configured": null, "fallback": 25},
+      "expected": {"input_unchanged": true, "ok": true, "result": 25}
+    },
+    {
+      "name": "positive configured value wins",
+      "input": {"configured": 7, "fallback": 25},
+      "expected": {"input_unchanged": true, "ok": true, "result": 7}
+    },
+    {
+      "name": "zero fallback is valid",
+      "input": {"configured": null, "fallback": 0},
+      "expected": {"input_unchanged": true, "ok": true, "result": 0}
+    },
+    {
+      "name": "negative configured value is rejected",
+      "input": {"configured": -1, "fallback": 10},
+      "expected": {"error": "ValueError", "input_unchanged": true, "ok": false}
+    },
+    {
+      "name": "boolean configured value is rejected",
+      "input": {"configured": true, "fallback": 10},
+      "expected": {"error": "ValueError", "input_unchanged": true, "ok": false}
+    },
+    {
+      "name": "float configured value is rejected",
+      "input": {"configured": 1.0, "fallback": 10},
+      "expected": {"error": "ValueError", "input_unchanged": true, "ok": false}
+    },
+    {
+      "name": "string configured value is rejected",
+      "input": {"configured": "0", "fallback": 10},
+      "expected": {"error": "ValueError", "input_unchanged": true, "ok": false}
+    },
+    {
+      "name": "array configured value is rejected",
+      "input": {"configured": [], "fallback": 10},
+      "expected": {"error": "ValueError", "input_unchanged": true, "ok": false}
+    },
+    {
+      "name": "negative fallback is rejected",
+      "input": {"configured": null, "fallback": -3},
+      "expected": {"error": "ValueError", "input_unchanged": true, "ok": false}
+    },
+    {
+      "name": "boolean fallback is rejected even with configured value",
+      "input": {"configured": 3, "fallback": false},
+      "expected": {"error": "ValueError", "input_unchanged": true, "ok": false}
+    },
+    {
+      "name": "float fallback is rejected even with configured value",
+      "input": {"configured": 3, "fallback": 10.0},
+      "expected": {"error": "ValueError", "input_unchanged": true, "ok": false}
+    }
+  ]
+}

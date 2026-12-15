@@ -1,0 +1,172 @@
+{
+  "allowed_changes": [
+    "src/timeouts.py"
+  ],
+  "category": "single-file",
+  "checks": [
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": {
+          "enabled": false,
+          "seconds": 0.0
+        }
+      },
+      "input": {
+        "timeout_ms": 0
+      },
+      "name": "zero disables timeout"
+    },
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": {
+          "enabled": true,
+          "seconds": 0.001
+        }
+      },
+      "input": {
+        "timeout_ms": 1
+      },
+      "name": "one millisecond"
+    },
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": {
+          "enabled": true,
+          "seconds": 0.25
+        }
+      },
+      "input": {
+        "timeout_ms": 250
+      },
+      "name": "sub-second timeout"
+    },
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": {
+          "enabled": true,
+          "seconds": 1.0
+        }
+      },
+      "input": {
+        "timeout_ms": 1000
+      },
+      "name": "exact second"
+    },
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": {
+          "enabled": true,
+          "seconds": 1.5
+        }
+      },
+      "input": {
+        "timeout_ms": 1500
+      },
+      "name": "fractional seconds from integer milliseconds"
+    },
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": {
+          "enabled": true,
+          "seconds": 60.0
+        }
+      },
+      "input": {
+        "timeout_ms": 60000
+      },
+      "name": "one minute"
+    },
+    {
+      "expected": {
+        "error": "ValueError",
+        "input_unchanged": true,
+        "ok": false
+      },
+      "input": {
+        "timeout_ms": -1
+      },
+      "name": "negative timeout is rejected"
+    },
+    {
+      "expected": {
+        "error": "ValueError",
+        "input_unchanged": true,
+        "ok": false
+      },
+      "input": {
+        "timeout_ms": true
+      },
+      "name": "boolean timeout is rejected"
+    },
+    {
+      "expected": {
+        "error": "ValueError",
+        "input_unchanged": true,
+        "ok": false
+      },
+      "input": {
+        "timeout_ms": 1000.0
+      },
+      "name": "float timeout is rejected"
+    },
+    {
+      "expected": {
+        "error": "ValueError",
+        "input_unchanged": true,
+        "ok": false
+      },
+      "input": {
+        "timeout_ms": "1000"
+      },
+      "name": "string timeout is rejected"
+    },
+    {
+      "expected": {
+        "error": "ValueError",
+        "input_unchanged": true,
+        "ok": false
+      },
+      "input": {
+        "timeout_ms": null
+      },
+      "name": "null timeout is rejected"
+    },
+    {
+      "expected": {
+        "error": "ValueError",
+        "input_unchanged": true,
+        "ok": false
+      },
+      "input": {
+        "timeout_ms": []
+      },
+      "name": "array timeout is rejected"
+    }
+  ],
+  "client": "client.py",
+  "fixture_files": [
+    "Dockerfile",
+    "client.py",
+    "src/__init__.py",
+    "src/timeouts.py"
+  ],
+  "id": "repair-timeout-units",
+  "kind": "rpc",
+  "protected_files": {
+    "client.py": "55e63a1c1074733f21031698bb519cafab12b585bf0482848d4b9feb144b8738",
+    "src/__init__.py": "2a831a63e57027b25d99ace68ef5f7679e92e92c83d297af1377ce5413bc1ac9"
+  },
+  "split": "final"
+}

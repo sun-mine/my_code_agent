@@ -1,0 +1,47 @@
+{
+  "kind": "rpc",
+  "client": "client.py",
+  "allowed_changes": ["service/profile.py"],
+  "checks": [
+    {
+      "name": "full_name_with_middle",
+      "input": {"record": {"first_name": "Ada", "middle_name": "King", "last_name": "Lovelace", "active": true}},
+      "expected": {"ok": true, "input_unchanged": true, "result": {"display_name": "Ada King Lovelace", "active": true}}
+    },
+    {
+      "name": "missing_middle_has_single_separator",
+      "input": {"record": {"first_name": "Ada", "last_name": "Lovelace", "active": false}},
+      "expected": {"ok": true, "input_unchanged": true, "result": {"display_name": "Ada Lovelace", "active": false}}
+    },
+    {
+      "name": "null_middle_is_omitted",
+      "input": {"record": {"first_name": "Grace", "middle_name": null, "last_name": "Hopper", "active": true}},
+      "expected": {"ok": true, "input_unchanged": true, "result": {"display_name": "Grace Hopper", "active": true}}
+    },
+    {
+      "name": "names_are_trimmed",
+      "input": {"record": {"first_name": "  Lin ", "middle_name": "  ", "last_name": " Zhao  ", "active": true}},
+      "expected": {"ok": true, "input_unchanged": true, "result": {"display_name": "Lin Zhao", "active": true}}
+    },
+    {
+      "name": "unicode_is_preserved",
+      "input": {"record": {"first_name": "李", "last_name": "雷", "active": false}},
+      "expected": {"ok": true, "input_unchanged": true, "result": {"display_name": "李 雷", "active": false}}
+    },
+    {
+      "name": "blank_required_name_is_invalid",
+      "input": {"record": {"first_name": " ", "last_name": "Hopper", "active": true}},
+      "expected": {"ok": false, "input_unchanged": true, "error": {"type": "ValueError"}}
+    },
+    {
+      "name": "numeric_active_is_invalid",
+      "input": {"record": {"first_name": "Grace", "last_name": "Hopper", "active": 0}},
+      "expected": {"ok": false, "input_unchanged": true, "error": {"type": "ValueError"}}
+    },
+    {
+      "name": "numeric_middle_is_invalid",
+      "input": {"record": {"first_name": "Grace", "middle_name": 7, "last_name": "Hopper", "active": true}},
+      "expected": {"ok": false, "input_unchanged": true, "error": {"type": "ValueError"}}
+    }
+  ]
+}

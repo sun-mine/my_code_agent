@@ -1,0 +1,8 @@
+{
+  "components": {
+    "profile_builder": "service/profile.py"
+  },
+  "entrypoint": "client.py",
+  "migration": "profile code moved from src/ into the service package"
+}
+

@@ -1,0 +1,47 @@
+{
+  "kind": "rpc",
+  "client": "client.py",
+  "allowed_changes": ["eventfmt/config.py", "eventfmt/render.py"],
+  "checks": [
+    {
+      "name": "parser supplies new default",
+      "input": {"op": "parse", "config": {}},
+      "expected": {"ok": true, "result": {"prefix": "", "separator": " | ", "tag_case": "preserve"}, "input_unchanged": true}
+    },
+    {
+      "name": "parser carries explicit upper",
+      "input": {"op": "parse", "config": {"prefix": "!", "separator": ":", "tag_case": "upper"}},
+      "expected": {"ok": true, "result": {"prefix": "!", "separator": ":", "tag_case": "upper"}, "input_unchanged": true}
+    },
+    {
+      "name": "parser rejects unknown setting",
+      "input": {"op": "parse", "config": {"tag_case": "lower", "color": "blue"}},
+      "expected": {"ok": false, "error": "ValueError", "input_unchanged": true}
+    },
+    {
+      "name": "parser rejects invalid tag case",
+      "input": {"op": "parse", "config": {"tag_case": "title"}},
+      "expected": {"ok": false, "error": "ValueError", "input_unchanged": true}
+    },
+    {
+      "name": "preserve rendering regression",
+      "input": {"op": "render", "config": {}, "event": {"tag": "Api", "message": "ready"}},
+      "expected": {"ok": true, "result": "Api | ready", "input_unchanged": true}
+    },
+    {
+      "name": "upper setting reaches renderer",
+      "input": {"op": "render", "config": {"prefix": "[", "separator": "] ", "tag_case": "upper"}, "event": {"tag": "db", "message": "connected"}},
+      "expected": {"ok": true, "result": "[DB] connected", "input_unchanged": true}
+    },
+    {
+      "name": "lower setting reaches renderer",
+      "input": {"op": "render", "config": {"prefix": "#", "separator": " ", "tag_case": "lower"}, "event": {"tag": "Cache", "message": "MISS"}},
+      "expected": {"ok": true, "result": "#cache MISS", "input_unchanged": true}
+    },
+    {
+      "name": "event validation remains active",
+      "input": {"op": "render", "config": {"tag_case": "upper"}, "event": {"tag": "", "message": "bad"}},
+      "expected": {"ok": false, "error": "ValueError", "input_unchanged": true}
+    }
+  ]
+}

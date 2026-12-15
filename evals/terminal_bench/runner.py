@@ -1,5 +1,6 @@
 """Local Harbor runner. Run from the repository root."""
 import argparse
+import json
 import os
 import shlex
 import shutil
@@ -52,13 +53,19 @@ def doctor(oracle=False, model=None):
 
 def command(args, config, name, profile):
     cmd = ["harbor", "run", "-e", "docker", "-o", str(RESULTS), "--job-name", name]
+    local = getattr(args, "path", None)
+    source = ["-p", str(local.resolve())] if local else None
     if args.action == "oracle":
-        return cmd + ["-t", "hello-world/hello-world", "-a", "oracle", "-n", "1"]
+        cmd += (source or ["-t", "hello-world/hello-world"]) + [
+            "-a", "oracle", "-n", str(positive(args.concurrency or 1))]
+        for task in args.task:
+            cmd.extend(["-i", task])
+        return cmd
     mode = config["modes"][args.mode]
     model = Config(model_override=args.model).model
     if not model:
         raise ValueError("Missing model. Set --model or configure the provider model.")
-    cmd += ["-d", config["dataset"], "-a", "evals.terminal_bench.adapter:MyCodeAgent",
+    cmd += (source or ["-d", config["dataset"]]) + ["-a", "evals.terminal_bench.adapter:MyCodeAgent",
             "-m", model, "--skip-model-parsing-and-provider-mapping",
             "-n", str(positive(args.concurrency or mode["concurrency"])),
             "-k", str(positive(args.attempts or mode["attempts"])), "--ak", f"profile={profile}"]
@@ -67,14 +74,35 @@ def command(args, config, name, profile):
     if getattr(args, "diagnostic_checks", False):
         cmd.extend(["--ak", "diagnostic_checks=true"])
     limit = args.limit or mode["limit"]
-    if limit is not None:
+    single_local = local is not None and (local / "task.toml").is_file()
+    if limit is not None and not single_local:
         cmd.extend(["-l", str(positive(limit))])
     for task in args.task:
         # Harbor Hub matches namespaced task IDs. Keep qualified filters intact.
-        if "/" not in task and "/" in config["dataset"].partition("@")[0]:
+        if not local and "/" not in task and "/" in config["dataset"].partition("@")[0]:
             task = f"*/{task}"
         cmd.extend(["-i", task])
     return cmd
+
+
+def job_passed(job, summary):
+    """A partial set of passing trial files is not a completed experiment."""
+    try:
+        result = json.loads((job / "result.json").read_text())
+    except (OSError, ValueError):
+        print("Missing or invalid Harbor job result", file=sys.stderr)
+        return False
+    expected = result.get("n_total_trials")
+    stats = result.get("stats") or {}
+    complete = (bool(result.get("finished_at"))
+                and isinstance(expected, int) and expected > 0
+                and summary["trials"] == expected
+                and stats.get("n_completed_trials") == expected
+                and all(stats.get(key, 0) == 0 for key in (
+                    "n_errored_trials", "n_running_trials", "n_pending_trials", "n_cancelled_trials")))
+    if not complete:
+        print(f"Incomplete experiment: planned={expected}, recorded={summary['trials']}", file=sys.stderr)
+    return complete and summary["passed"] == expected
 
 
 def main(argv=None):
@@ -85,14 +113,16 @@ def main(argv=None):
     for action in ("oracle", "run"):
         run = sub.add_parser(action)
         run.add_argument("--dry-run", action="store_true")
+        run.add_argument("--path", type=Path, help="local Harbor task or task collection directory")
+        run.add_argument("--task", action="append", default=[])
+        run.add_argument("--concurrency", type=positive)
     run.add_argument("--config", type=Path, default=HERE / "config.yaml")
     run.add_argument("--mode", choices=("smoke", "small", "full", "ablation"), default="smoke")
-    run.add_argument("--task", action="append", default=[])
     run.add_argument("--profile", choices=PROFILES)
     run.add_argument("--model")
     run.add_argument("--diagnostic-checks", action="store_true")
     run.add_argument("--max-tokens", type=positive)
-    for flag in ("attempts", "limit", "concurrency"):
+    for flag in ("attempts", "limit"):
         run.add_argument("--" + flag, type=positive)
     args = parser.parse_args(argv)
     if args.action == "report":
@@ -107,6 +137,19 @@ def main(argv=None):
     if args.action == "doctor":
         return 0 if doctor() else 1
     oracle = args.action == "oracle"
+    if args.path is not None and not args.path.is_dir():
+        parser.error("--path must be an existing local task or task collection directory")
+    single_local = args.path is not None and (args.path / "task.toml").is_file()
+    if single_local:
+        from harbor.models.task.task import Task
+        if not Task.is_valid_dir(args.path):
+            parser.error("incomplete local task; check task.toml, instruction, environment and verifier files")
+    if single_local and (args.task or (not oracle and args.limit not in (None, 1))):
+        parser.error("one local task is already selected; --task and --limit > 1 only apply to collections")
+    if oracle and args.task and args.path is None:
+        parser.error("oracle --task requires a local task collection --path")
+    if not oracle and args.path and args.diagnostic_checks:
+        parser.error("--diagnostic-checks is only supported for the published vf2 task")
     if not oracle and args.diagnostic_checks and args.task not in (
         ["vf2-speedup-networkx"], ["terminal-bench/vf2-speedup-networkx"],
     ):
@@ -114,8 +157,8 @@ def main(argv=None):
     config = {} if oracle else yaml.safe_load(args.config.read_text())
     profiles = ["oracle"] if oracle else [args.profile or "full"]
     if not oracle and args.mode == "ablation":
-        if args.profile or not args.task:
-            parser.error("ablation compares all profiles on fixed --task names")
+        if args.profile or (not args.task and not single_local):
+            parser.error("ablation requires fixed --task names or one local task directory")
         profiles = PROFILES
     if not oracle and args.max_tokens is not None:
         os.environ["AGENT_MAX_TOKENS"] = str(args.max_tokens)
@@ -123,8 +166,9 @@ def main(argv=None):
         return 1
     environment = dict(os.environ, PYTHONPATH=str(PROJECT_ROOT))
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+    failed = False
     for profile in profiles:
-        name = f"{stamp}-{profile}"
+        name = f"{stamp}-{'custom-' if args.path else ''}{profile}"
         cmd = command(args, config, name, profile)
         print(shlex.join(cmd), flush=True)
         if args.dry_run:
@@ -133,14 +177,13 @@ def main(argv=None):
         job = RESULTS / name
         if any(job.glob("*/result.json")):
             summary = report(job)
-            if oracle and summary["passed"] != 1:
-                return 1
+            failed |= not job_passed(job, summary)
         elif not status:
             print("No trial result produced", file=sys.stderr)
             return 1
         if status:
             return status
-    return 0
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

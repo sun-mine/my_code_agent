@@ -1,0 +1,205 @@
+{
+  "allowed_changes": [
+    "records/model.py",
+    "records/codec.py"
+  ],
+  "category": "multi-file",
+  "checks": [
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": {
+          "assignment_error": "FrozenInstanceError",
+          "has_slots": true,
+          "is_dataclass": true
+        }
+      },
+      "input": {
+        "op": "surface"
+      },
+      "name": "record remains frozen slotted dataclass"
+    },
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": {
+          "id": "r-1",
+          "labels": [
+            "work",
+            "review"
+          ],
+          "title": "Draft"
+        }
+      },
+      "input": {
+        "id": "r-1",
+        "labels": [
+          "work",
+          "review"
+        ],
+        "op": "model",
+        "title": "Draft"
+      },
+      "name": "model exposes labels"
+    },
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": {
+          "id": "old",
+          "labels": [],
+          "title": "Legacy"
+        }
+      },
+      "input": {
+        "id": "old",
+        "op": "model",
+        "title": "Legacy"
+      },
+      "name": "model default keeps old constructor behavior"
+    },
+    {
+      "expected": {
+        "error": "ValueError",
+        "input_unchanged": true,
+        "ok": false
+      },
+      "input": {
+        "id": "r-2",
+        "labels": [
+          "same",
+          "same"
+        ],
+        "op": "model",
+        "title": "Bad"
+      },
+      "name": "model rejects duplicate labels"
+    },
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": {
+          "id": "r-3",
+          "labels": [
+            "release"
+          ],
+          "title": "Ship"
+        }
+      },
+      "input": {
+        "id": "r-3",
+        "labels": [
+          "release"
+        ],
+        "op": "encode",
+        "title": "Ship"
+      },
+      "name": "encoder includes labels"
+    },
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": {
+          "id": "r-4",
+          "labels": [
+            "中文",
+            "docs"
+          ],
+          "title": "Read"
+        }
+      },
+      "input": {
+        "op": "decode",
+        "payload": {
+          "id": "r-4",
+          "labels": [
+            "中文",
+            "docs"
+          ],
+          "title": "Read"
+        }
+      },
+      "name": "decoder restores labels"
+    },
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": {
+          "id": "legacy",
+          "labels": [],
+          "title": "Before labels"
+        }
+      },
+      "input": {
+        "op": "decode",
+        "payload": {
+          "id": "legacy",
+          "title": "Before labels"
+        }
+      },
+      "name": "decoder accepts old payload"
+    },
+    {
+      "expected": {
+        "error": "ValueError",
+        "input_unchanged": true,
+        "ok": false
+      },
+      "input": {
+        "op": "decode",
+        "payload": {
+          "id": "r-5",
+          "labels": [],
+          "owner": "sam",
+          "title": "Extra"
+        }
+      },
+      "name": "decoder rejects unknown fields"
+    },
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": {
+          "id": "r-6",
+          "labels": [
+            "二",
+            "一"
+          ],
+          "title": "笔记"
+        }
+      },
+      "input": {
+        "id": "r-6",
+        "labels": [
+          "二",
+          "一"
+        ],
+        "op": "roundtrip",
+        "title": "笔记"
+      },
+      "name": "roundtrip preserves order and unicode"
+    }
+  ],
+  "client": "client.py",
+  "fixture_files": [
+    "Dockerfile",
+    "client.py",
+    "records/__init__.py",
+    "records/codec.py",
+    "records/model.py"
+  ],
+  "id": "multi-record-serialization",
+  "kind": "rpc",
+  "protected_files": {
+    "client.py": "7802dde98b07144dc603f2a253d68de323c924f003e1b0371198dd030c7d4c11",
+    "records/__init__.py": "41bc4cab323849f2f4603e229f0857f4600f56f3fb023485db7b7024d06657f4"
+  },
+  "split": "final"
+}

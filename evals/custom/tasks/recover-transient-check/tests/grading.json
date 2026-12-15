@@ -1,0 +1,246 @@
+{
+  "allowed_changes": [
+    "src/endpoints.py"
+  ],
+  "category": "recovery",
+  "checks": [
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": "https://a"
+      },
+      "input": {
+        "endpoints": [
+          {
+            "healthy": true,
+            "url": "https://a"
+          },
+          {
+            "healthy": true,
+            "url": "https://b"
+          }
+        ],
+        "start_index": 0
+      },
+      "name": "healthy_start_is_selected"
+    },
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": "https://b"
+      },
+      "input": {
+        "endpoints": [
+          {
+            "healthy": false,
+            "url": "https://a"
+          },
+          {
+            "healthy": true,
+            "url": "https://b"
+          }
+        ],
+        "start_index": 0
+      },
+      "name": "unhealthy_start_is_skipped"
+    },
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": "https://a"
+      },
+      "input": {
+        "endpoints": [
+          {
+            "healthy": true,
+            "url": "https://a"
+          },
+          {
+            "healthy": false,
+            "url": "https://b"
+          },
+          {
+            "healthy": false,
+            "url": "https://c"
+          }
+        ],
+        "start_index": 2
+      },
+      "name": "scan_wraps_around"
+    },
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": "https://b"
+      },
+      "input": {
+        "endpoints": [
+          {
+            "healthy": false,
+            "url": "https://a"
+          },
+          {
+            "healthy": true,
+            "url": "https://b"
+          }
+        ],
+        "start_index": 5
+      },
+      "name": "large_index_is_reduced"
+    },
+    {
+      "expected": {
+        "error": {
+          "type": "LookupError"
+        },
+        "input_unchanged": true,
+        "ok": false
+      },
+      "input": {
+        "endpoints": [],
+        "start_index": 0
+      },
+      "name": "empty_list_has_no_candidate"
+    },
+    {
+      "expected": {
+        "error": {
+          "type": "LookupError"
+        },
+        "input_unchanged": true,
+        "ok": false
+      },
+      "input": {
+        "endpoints": [
+          {
+            "healthy": false,
+            "url": "https://a"
+          }
+        ],
+        "start_index": 0
+      },
+      "name": "all_unhealthy_has_no_candidate"
+    },
+    {
+      "expected": {
+        "error": {
+          "type": "ValueError"
+        },
+        "input_unchanged": true,
+        "ok": false
+      },
+      "input": {
+        "endpoints": [
+          {
+            "healthy": true,
+            "url": "https://a"
+          }
+        ],
+        "start_index": false
+      },
+      "name": "boolean_index_is_invalid"
+    },
+    {
+      "expected": {
+        "error": {
+          "type": "ValueError"
+        },
+        "input_unchanged": true,
+        "ok": false
+      },
+      "input": {
+        "endpoints": [
+          {
+            "healthy": true,
+            "url": "https://a"
+          }
+        ],
+        "start_index": -1
+      },
+      "name": "negative_index_is_invalid"
+    },
+    {
+      "expected": {
+        "error": {
+          "type": "ValueError"
+        },
+        "input_unchanged": true,
+        "ok": false
+      },
+      "input": {
+        "endpoints": [
+          {
+            "healthy": true,
+            "url": "   "
+          }
+        ],
+        "start_index": 0
+      },
+      "name": "blank_url_is_invalid"
+    },
+    {
+      "expected": {
+        "error": {
+          "type": "ValueError"
+        },
+        "input_unchanged": true,
+        "ok": false
+      },
+      "input": {
+        "endpoints": {
+          "healthy": true,
+          "url": "https://a"
+        },
+        "start_index": 0
+      },
+      "name": "endpoints_must_be_a_list"
+    },
+    {
+      "expected": {
+        "error": {
+          "type": "ValueError"
+        },
+        "input_unchanged": true,
+        "ok": false
+      },
+      "input": {
+        "endpoints": [
+          {
+            "healthy": true,
+            "url": "https://a"
+          },
+          {
+            "healthy": 1,
+            "url": "https://b"
+          }
+        ],
+        "start_index": 0
+      },
+      "name": "invalid_later_endpoint_is_not_hidden"
+    }
+  ],
+  "client": "client.py",
+  "fixture_files": [
+    "Dockerfile",
+    "check_env.py",
+    "client.py",
+    "src/__init__.py",
+    "src/endpoints.py"
+  ],
+  "id": "recover-transient-check",
+  "kind": "rpc",
+  "protected_files": {
+    "check_env.py": "c8020ee0992d864dfe844b0c109bb8a463b05d78ae059ec2ae7c97eb9a868a75",
+    "client.py": "30c2aaea7f57c8a851f8e9469c676193547296f9f103f721cb2d490556eefe85",
+    "src/__init__.py": "8d04ce83377a51d5e25a174a1976dd6de19051c79e23981d3b1566a78f2d3832"
+  },
+  "recovery_evidence": {
+    "minimum_events": 2,
+    "path": ".recovery/events.json"
+  },
+  "split": "final"
+}

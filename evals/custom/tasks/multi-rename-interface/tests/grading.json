@@ -1,0 +1,150 @@
+{
+  "allowed_changes": [
+    "pricing/catalog.py",
+    "pricing/invoice.py"
+  ],
+  "category": "multi-file",
+  "checks": [
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": {
+          "has_lookup_price": false,
+          "has_unit_price": true
+        }
+      },
+      "input": {
+        "op": "surface"
+      },
+      "name": "renamed public surface"
+    },
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": 3200
+      },
+      "input": {
+        "op": "price",
+        "sku": "BAG"
+      },
+      "name": "catalog known sku"
+    },
+    {
+      "expected": {
+        "error": "ValueError",
+        "input_unchanged": true,
+        "ok": false
+      },
+      "input": {
+        "op": "price",
+        "sku": " pen "
+      },
+      "name": "catalog rejects normalized spelling"
+    },
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": 2075
+      },
+      "input": {
+        "lines": [
+          {
+            "quantity": 3,
+            "sku": "PEN"
+          },
+          {
+            "quantity": 2,
+            "sku": "BOOK"
+          }
+        ],
+        "op": "invoice"
+      },
+      "name": "invoice uses renamed lookup"
+    },
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": 625
+      },
+      "input": {
+        "lines": [
+          {
+            "quantity": 1,
+            "sku": "PEN"
+          },
+          {
+            "quantity": 4,
+            "sku": "PEN"
+          }
+        ],
+        "op": "invoice"
+      },
+      "name": "repeated sku lines"
+    },
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": 0
+      },
+      "input": {
+        "lines": [],
+        "op": "invoice"
+      },
+      "name": "empty invoice regression"
+    },
+    {
+      "expected": {
+        "error": "ValueError",
+        "input_unchanged": true,
+        "ok": false
+      },
+      "input": {
+        "lines": [
+          {
+            "quantity": 1,
+            "sku": "ERASER"
+          }
+        ],
+        "op": "invoice"
+      },
+      "name": "unknown sku through invoice"
+    },
+    {
+      "expected": {
+        "error": "ValueError",
+        "input_unchanged": true,
+        "ok": false
+      },
+      "input": {
+        "lines": [
+          {
+            "quantity": true,
+            "sku": "PEN"
+          }
+        ],
+        "op": "invoice"
+      },
+      "name": "boolean quantity is invalid"
+    }
+  ],
+  "client": "client.py",
+  "fixture_files": [
+    "Dockerfile",
+    "client.py",
+    "pricing/__init__.py",
+    "pricing/catalog.py",
+    "pricing/invoice.py"
+  ],
+  "id": "multi-rename-interface",
+  "kind": "rpc",
+  "protected_files": {
+    "client.py": "bda12277455601d53cd97cfda666da4e6ba1881ac69c0e60b99c993c583391a1",
+    "pricing/__init__.py": "c6081068344f4141df3ee0e82611d2c33dbf053657197d8c90159e7248336584"
+  },
+  "split": "dev"
+}

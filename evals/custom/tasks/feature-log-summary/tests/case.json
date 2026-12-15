@@ -1,0 +1,68 @@
+{
+  "kind": "rpc",
+  "client": "client.py",
+  "allowed_changes": ["log_summary.py"],
+  "checks": [
+    {
+      "name": "mixed levels and neighboring dates",
+      "input": {"lines": ["2025-04-18T00:00:00Z INFO start", "2025-04-18T12:30:05Z ERROR failed", "2025-04-18T23:59:59Z INFO done", "2025-04-17T23:59:59Z WARN old", "2025-04-19T00:00:00Z DEBUG new"]},
+      "expected": {"ok": true, "result": {"date": "2025-04-18", "counts": {"DEBUG": 0, "INFO": 2, "WARN": 0, "ERROR": 1}, "total": 3}, "input_unchanged": true}
+    },
+    {
+      "name": "empty input",
+      "input": {"lines": []},
+      "expected": {"ok": true, "result": {"date": "2025-04-18", "counts": {"DEBUG": 0, "INFO": 0, "WARN": 0, "ERROR": 0}, "total": 0}, "input_unchanged": true}
+    },
+    {
+      "name": "all explicit levels",
+      "input": {"lines": ["2025-04-18T01:00:00Z DEBUG d", "2025-04-18T02:00:00Z INFO i", "2025-04-18T03:00:00Z WARN w", "2025-04-18T04:00:00Z ERROR e"]},
+      "expected": {"ok": true, "result": {"date": "2025-04-18", "counts": {"DEBUG": 1, "INFO": 1, "WARN": 1, "ERROR": 1}, "total": 4}, "input_unchanged": true}
+    },
+    {
+      "name": "unicode and empty messages",
+      "input": {"lines": ["2025-04-18T08:15:00Z WARN 磁盘空间低", "2025-04-18T08:16:00Z DEBUG "]},
+      "expected": {"ok": true, "result": {"date": "2025-04-18", "counts": {"DEBUG": 1, "INFO": 0, "WARN": 1, "ERROR": 0}, "total": 2}, "input_unchanged": true}
+    },
+    {
+      "name": "valid other dates are ignored",
+      "input": {"lines": ["2024-02-29T10:00:00Z ERROR leap", "2026-01-01T00:00:00Z INFO future"]},
+      "expected": {"ok": true, "result": {"date": "2025-04-18", "counts": {"DEBUG": 0, "INFO": 0, "WARN": 0, "ERROR": 0}, "total": 0}, "input_unchanged": true}
+    },
+    {
+      "name": "unknown level is invalid",
+      "input": {"lines": ["2025-04-18T09:00:00Z NOTICE hello"]},
+      "expected": {"ok": false, "error": "ValueError", "input_unchanged": true}
+    },
+    {
+      "name": "impossible date is invalid even outside report",
+      "input": {"lines": ["2025-02-30T09:00:00Z INFO impossible"]},
+      "expected": {"ok": false, "error": "ValueError", "input_unchanged": true}
+    },
+    {
+      "name": "non-string entry is invalid",
+      "input": {"lines": ["2025-04-18T09:00:00Z INFO ok", 42]},
+      "expected": {"ok": false, "error": "ValueError", "input_unchanged": true}
+    },
+    {
+      "name": "null lines container is invalid",
+      "input": {"lines": null},
+      "expected": {"ok": false, "error": "ValueError", "input_unchanged": true}
+    },
+    {
+      "name": "object lines container is invalid",
+      "input": {"lines": {"entry": "2025-04-18T09:00:00Z INFO wrong container"}},
+      "expected": {"ok": false, "error": "ValueError", "input_unchanged": true}
+    },
+    {
+      "name": "numeric timezone offset is not the exact format",
+      "input": {"lines": ["2025-04-18T09:00:00+00:00 INFO offset"]},
+      "expected": {"ok": false, "error": "ValueError", "input_unchanged": true}
+    },
+    {
+      "name": "fractional seconds are not the exact format",
+      "input": {"lines": ["2025-04-18T09:00:00.000Z INFO fractional"]},
+      "expected": {"ok": false, "error": "ValueError", "input_unchanged": true}
+    }
+  ]
+}
+

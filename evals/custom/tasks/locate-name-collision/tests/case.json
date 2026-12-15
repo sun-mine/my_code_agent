@@ -1,0 +1,11 @@
+{
+  "kind": "artifact",
+  "allowed_changes": ["answer.json"],
+  "checks": [
+    {
+      "name": "replacement selected for export collision",
+      "path": "answer.json",
+      "expected": {"file": "src/plugins/cloud_export.py", "symbol": "CloudExportCommand"}
+    }
+  ]
+}

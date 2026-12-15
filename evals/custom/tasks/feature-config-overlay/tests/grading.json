@@ -1,0 +1,241 @@
+{
+  "allowed_changes": [
+    "config_overlay.py"
+  ],
+  "category": "feature",
+  "checks": [
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": {}
+      },
+      "input": {
+        "layers": []
+      },
+      "name": "empty_layers"
+    },
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": {
+          "port": 80,
+          "region": "prod"
+        }
+      },
+      "input": {
+        "layers": [
+          {
+            "port": 80,
+            "region": "dev"
+          },
+          {
+            "region": "prod"
+          }
+        ]
+      },
+      "name": "flat_override"
+    },
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": {
+          "db": {
+            "host": "db",
+            "port": 6432,
+            "ssl": true
+          }
+        }
+      },
+      "input": {
+        "layers": [
+          {
+            "db": {
+              "host": "db",
+              "port": 5432
+            }
+          },
+          {
+            "db": {
+              "port": 6432,
+              "ssl": true
+            }
+          }
+        ]
+      },
+      "name": "nested_merge"
+    },
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": {
+          "enabled": false,
+          "label": "",
+          "retries": 0
+        }
+      },
+      "input": {
+        "layers": [
+          {
+            "enabled": true,
+            "label": "x",
+            "retries": 4
+          },
+          {
+            "enabled": false,
+            "label": "",
+            "retries": 0
+          }
+        ]
+      },
+      "name": "false_zero_and_empty_are_explicit"
+    },
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": {
+          "cache": null
+        }
+      },
+      "input": {
+        "layers": [
+          {
+            "cache": {
+              "host": "cache",
+              "ttl": 30
+            }
+          },
+          {
+            "cache": null
+          }
+        ]
+      },
+      "name": "null_replaces_mapping"
+    },
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": {
+          "log": {
+            "json": true,
+            "level": "info"
+          }
+        }
+      },
+      "input": {
+        "layers": [
+          {
+            "log": "stdout"
+          },
+          {
+            "log": {
+              "level": "info"
+            }
+          },
+          {
+            "log": {
+              "json": true
+            }
+          }
+        ]
+      },
+      "name": "mapping_replaces_scalar_then_merges"
+    },
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": {
+          "hosts": [
+            "c"
+          ]
+        }
+      },
+      "input": {
+        "layers": [
+          {
+            "hosts": [
+              "a",
+              "b"
+            ]
+          },
+          {
+            "hosts": [
+              "c"
+            ]
+          }
+        ]
+      },
+      "name": "list_is_replaced"
+    },
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": {
+          "service": {
+            "limits": {
+              "requests": 3
+            },
+            "tags": [
+              "stable"
+            ]
+          }
+        }
+      },
+      "input": {
+        "layers": [
+          {
+            "service": {
+              "limits": {
+                "requests": 3
+              },
+              "tags": [
+                "stable"
+              ]
+            }
+          },
+          {}
+        ]
+      },
+      "name": "nested_result_is_detached_from_every_layer"
+    },
+    {
+      "expected": {
+        "error": {
+          "type": "ValueError"
+        },
+        "input_unchanged": true,
+        "ok": false
+      },
+      "input": {
+        "layers": [
+          {
+            "ok": true
+          },
+          [
+            "bad"
+          ]
+        ]
+      },
+      "name": "non_mapping_layer_is_invalid"
+    }
+  ],
+  "client": "client.py",
+  "fixture_files": [
+    "Dockerfile",
+    "client.py",
+    "config_overlay.py"
+  ],
+  "id": "feature-config-overlay",
+  "kind": "rpc",
+  "protected_files": {
+    "client.py": "1895b924fbe99804b646c2e5cc851b49786c883c99e130aa600d8d01f8ea2da7"
+  },
+  "split": "final"
+}

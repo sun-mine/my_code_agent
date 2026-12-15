@@ -1,0 +1,125 @@
+{
+  "allowed_changes": [
+    "asyncpipe/source.py",
+    "asyncpipe/pipeline.py"
+  ],
+  "category": "multi-file",
+  "checks": [
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": 42
+      },
+      "input": {
+        "op": "source",
+        "raw": "21"
+      },
+      "name": "source awaits positive value"
+    },
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": -14
+      },
+      "input": {
+        "op": "source",
+        "raw": "  -7  "
+      },
+      "name": "source propagates trimmed negative"
+    },
+    {
+      "expected": {
+        "error": "ValueError",
+        "input_unchanged": true,
+        "ok": false
+      },
+      "input": {
+        "op": "source",
+        "raw": "1.5"
+      },
+      "name": "source rejects decimal syntax"
+    },
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": 29
+      },
+      "input": {
+        "offset": 5,
+        "op": "pipeline",
+        "raw": "12"
+      },
+      "name": "pipeline awaits and adds"
+    },
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": -4
+      },
+      "input": {
+        "offset": -20,
+        "op": "pipeline",
+        "raw": "+8"
+      },
+      "name": "pipeline propagates signed source value"
+    },
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": 0
+      },
+      "input": {
+        "offset": 0,
+        "op": "pipeline",
+        "raw": "0"
+      },
+      "name": "zero regression"
+    },
+    {
+      "expected": {
+        "error": "ValueError",
+        "input_unchanged": true,
+        "ok": false
+      },
+      "input": {
+        "offset": 1,
+        "op": "pipeline",
+        "raw": "--3"
+      },
+      "name": "pipeline propagates source validation"
+    },
+    {
+      "expected": {
+        "error": "ValueError",
+        "input_unchanged": true,
+        "ok": false
+      },
+      "input": {
+        "offset": true,
+        "op": "pipeline",
+        "raw": "3"
+      },
+      "name": "boolean offset is invalid"
+    }
+  ],
+  "client": "client.py",
+  "fixture_files": [
+    "Dockerfile",
+    "asyncpipe/__init__.py",
+    "asyncpipe/pipeline.py",
+    "asyncpipe/source.py",
+    "client.py"
+  ],
+  "id": "multi-async-propagation",
+  "kind": "rpc",
+  "protected_files": {
+    "asyncpipe/__init__.py": "5fb9d5a8d5ee2ff8648e7e8521227f75dbd5b9dccc7d2fe384a647529c00be6a",
+    "client.py": "f49d605b4b7a20825a2ff57e9c19fca78aa410cfa8bf1e0cb9dd1b65f9cd3935"
+  },
+  "split": "final"
+}

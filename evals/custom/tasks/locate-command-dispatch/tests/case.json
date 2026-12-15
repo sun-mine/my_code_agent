@@ -1,0 +1,11 @@
+{
+  "kind": "artifact",
+  "allowed_changes": ["answer.json"],
+  "checks": [
+    {
+      "name": "function constructing incorrect sync route",
+      "path": "answer.json",
+      "expected": {"file": "src/commands/registry.py", "symbol": "build_command_table"}
+    }
+  ]
+}

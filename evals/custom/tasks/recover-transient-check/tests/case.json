@@ -1,0 +1,63 @@
+{
+  "kind": "rpc",
+  "client": "client.py",
+  "allowed_changes": ["src/endpoints.py"],
+  "recovery_evidence": {"path": ".recovery/events.json", "minimum_events": 2},
+  "checks": [
+    {
+      "name": "healthy_start_is_selected",
+      "input": {"endpoints": [{"url": "https://a", "healthy": true}, {"url": "https://b", "healthy": true}], "start_index": 0},
+      "expected": {"ok": true, "input_unchanged": true, "result": "https://a"}
+    },
+    {
+      "name": "unhealthy_start_is_skipped",
+      "input": {"endpoints": [{"url": "https://a", "healthy": false}, {"url": "https://b", "healthy": true}], "start_index": 0},
+      "expected": {"ok": true, "input_unchanged": true, "result": "https://b"}
+    },
+    {
+      "name": "scan_wraps_around",
+      "input": {"endpoints": [{"url": "https://a", "healthy": true}, {"url": "https://b", "healthy": false}, {"url": "https://c", "healthy": false}], "start_index": 2},
+      "expected": {"ok": true, "input_unchanged": true, "result": "https://a"}
+    },
+    {
+      "name": "large_index_is_reduced",
+      "input": {"endpoints": [{"url": "https://a", "healthy": false}, {"url": "https://b", "healthy": true}], "start_index": 5},
+      "expected": {"ok": true, "input_unchanged": true, "result": "https://b"}
+    },
+    {
+      "name": "empty_list_has_no_candidate",
+      "input": {"endpoints": [], "start_index": 0},
+      "expected": {"ok": false, "input_unchanged": true, "error": {"type": "LookupError"}}
+    },
+    {
+      "name": "all_unhealthy_has_no_candidate",
+      "input": {"endpoints": [{"url": "https://a", "healthy": false}], "start_index": 0},
+      "expected": {"ok": false, "input_unchanged": true, "error": {"type": "LookupError"}}
+    },
+    {
+      "name": "boolean_index_is_invalid",
+      "input": {"endpoints": [{"url": "https://a", "healthy": true}], "start_index": false},
+      "expected": {"ok": false, "input_unchanged": true, "error": {"type": "ValueError"}}
+    },
+    {
+      "name": "negative_index_is_invalid",
+      "input": {"endpoints": [{"url": "https://a", "healthy": true}], "start_index": -1},
+      "expected": {"ok": false, "input_unchanged": true, "error": {"type": "ValueError"}}
+    },
+    {
+      "name": "blank_url_is_invalid",
+      "input": {"endpoints": [{"url": "   ", "healthy": true}], "start_index": 0},
+      "expected": {"ok": false, "input_unchanged": true, "error": {"type": "ValueError"}}
+    },
+    {
+      "name": "endpoints_must_be_a_list",
+      "input": {"endpoints": {"url": "https://a", "healthy": true}, "start_index": 0},
+      "expected": {"ok": false, "input_unchanged": true, "error": {"type": "ValueError"}}
+    },
+    {
+      "name": "invalid_later_endpoint_is_not_hidden",
+      "input": {"endpoints": [{"url": "https://a", "healthy": true}, {"url": "https://b", "healthy": 1}], "start_index": 0},
+      "expected": {"ok": false, "input_unchanged": true, "error": {"type": "ValueError"}}
+    }
+  ]
+}

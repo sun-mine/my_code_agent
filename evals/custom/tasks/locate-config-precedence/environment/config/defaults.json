@@ -1,0 +1,6 @@
+{
+  "color": "gray",
+  "endpoint": "https://default.invalid/api",
+  "retries": 3,
+  "timeout_seconds": 30
+}

@@ -1,0 +1,42 @@
+{
+  "allowed_changes": [
+    "answer.json"
+  ],
+  "category": "file-location",
+  "checks": [
+    {
+      "expected": {
+        "file": "src/commands/registry.py",
+        "symbol": "build_command_table"
+      },
+      "name": "function constructing incorrect sync route",
+      "path": "answer.json"
+    }
+  ],
+  "fixture_files": [
+    "Dockerfile",
+    "diagnostics/dispatch.log",
+    "src/__init__.py",
+    "src/cli.py",
+    "src/commands/__init__.py",
+    "src/commands/registry.py",
+    "src/commands/scan.py",
+    "src/commands/status.py",
+    "src/commands/sync.py",
+    "src/router.py"
+  ],
+  "id": "locate-command-dispatch",
+  "kind": "artifact",
+  "protected_files": {
+    "diagnostics/dispatch.log": "41b6432ed55af517f1fbcffccb5c0cf81c57a820a8368ce33f0cf71c2389888c",
+    "src/__init__.py": "33c65543dc1467874a7885b56c449169205dcb059562f23209a2e5fb589dfb90",
+    "src/cli.py": "b2256e84025ccbb878de2771e9789f9ed7b20b8e40e7624d51cf1c49eefe6630",
+    "src/commands/__init__.py": "f33b9a376541707b8398987bdebd0897c14ca715800fb4af480b082277fb85ab",
+    "src/commands/registry.py": "44fb2a700b610d8dc724e4d125a79e523007b948ea566b892e6a2774186ba3d9",
+    "src/commands/scan.py": "b068616e7463b90747fa1be60670cb0a477e37cd4335a08e39f29c0a095fa08b",
+    "src/commands/status.py": "471d0c4eae67d362aea4820a8553dcf39cb1a53672ab43a35e55e204d8f8d95d",
+    "src/commands/sync.py": "f6a411bbb6c8e5ccf70802fb767bce5f9ed0e0f665ef2ea469880a6ebf279c0d",
+    "src/router.py": "5af6e827dfc3cad20df541ef3348283fd543bb4c417858fe6fc0bade6667d4b0"
+  },
+  "split": "final"
+}

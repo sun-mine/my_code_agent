@@ -1,0 +1,40 @@
+{
+  "allowed_changes": [
+    "answer.json"
+  ],
+  "category": "file-location",
+  "checks": [
+    {
+      "expected": {
+        "file": "src/config_loader.py",
+        "symbol": "load_settings"
+      },
+      "name": "active function with reversed layer precedence",
+      "path": "answer.json"
+    }
+  ],
+  "fixture_files": [
+    "Dockerfile",
+    "app.py",
+    "config/defaults.json",
+    "config/team.json",
+    "config/user.json",
+    "diagnostics/config-run.log",
+    "src/__init__.py",
+    "src/config_loader.py",
+    "src/legacy_config.py"
+  ],
+  "id": "locate-config-precedence",
+  "kind": "artifact",
+  "protected_files": {
+    "app.py": "0f94a7672a5156f511b0d4edf02027bad998e399a0b209d866d5127ac681f82d",
+    "config/defaults.json": "b8b2378dfaf2049d66b3cf866b05e1fbdb9ba14e2b47f0910f03b8a4d772dc06",
+    "config/team.json": "39650f1e10bebdfa2aa7df8682ad34dc1a3f4bef2870f7215f9c26748b11261c",
+    "config/user.json": "4812c7d108949a3082e209651ec1b9a11f1ff481d5257e217593a0a00a864094",
+    "diagnostics/config-run.log": "71848689dbc9221354677b5bfac254428bc7e3f6791518039ebc332fbb7218bb",
+    "src/__init__.py": "f44cb522288906b3eefc9d6e0df3a3ed5bc111aa85471d7139f7e440b50a738a",
+    "src/config_loader.py": "b503c279359128294120a53a41a4394ca61036630061cdaf566e969e3f5e9859",
+    "src/legacy_config.py": "a7bc33a23113e0e0899be41f48bb758d24c898a1462219a66b2a06d795f5f48b"
+  },
+  "split": "dev"
+}

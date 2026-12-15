@@ -1,0 +1,23 @@
+schema_version = "1.4"
+
+[task]
+name = "code-agent/repair-timeout-units"
+version = "1.0.0"
+description = "First-party single-file task: repair-timeout-units"
+authors = [{ name = "Code Agent" }]
+keywords = ["python", "first-party", "single-file"]
+
+[metadata]
+category = "single-file"
+split = "final"
+
+[verifier]
+timeout_sec = 90.0
+environment_mode = "shared"
+
+[agent]
+timeout_sec = 300.0
+
+[environment]
+build_timeout_sec = 180.0
+workdir = "/app"

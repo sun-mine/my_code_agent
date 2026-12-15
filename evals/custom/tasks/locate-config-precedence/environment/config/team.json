@@ -1,0 +1,6 @@
+{
+  "color": "blue",
+  "endpoint": "https://team.invalid/api",
+  "retries": 5,
+  "timeout_seconds": 10
+}

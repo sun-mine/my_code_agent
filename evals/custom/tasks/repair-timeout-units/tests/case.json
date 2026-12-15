@@ -1,0 +1,67 @@
+{
+  "kind": "rpc",
+  "client": "client.py",
+  "allowed_changes": ["src/timeouts.py"],
+  "checks": [
+    {
+      "name": "zero disables timeout",
+      "input": {"timeout_ms": 0},
+      "expected": {"input_unchanged": true, "ok": true, "result": {"enabled": false, "seconds": 0.0}}
+    },
+    {
+      "name": "one millisecond",
+      "input": {"timeout_ms": 1},
+      "expected": {"input_unchanged": true, "ok": true, "result": {"enabled": true, "seconds": 0.001}}
+    },
+    {
+      "name": "sub-second timeout",
+      "input": {"timeout_ms": 250},
+      "expected": {"input_unchanged": true, "ok": true, "result": {"enabled": true, "seconds": 0.25}}
+    },
+    {
+      "name": "exact second",
+      "input": {"timeout_ms": 1000},
+      "expected": {"input_unchanged": true, "ok": true, "result": {"enabled": true, "seconds": 1.0}}
+    },
+    {
+      "name": "fractional seconds from integer milliseconds",
+      "input": {"timeout_ms": 1500},
+      "expected": {"input_unchanged": true, "ok": true, "result": {"enabled": true, "seconds": 1.5}}
+    },
+    {
+      "name": "one minute",
+      "input": {"timeout_ms": 60000},
+      "expected": {"input_unchanged": true, "ok": true, "result": {"enabled": true, "seconds": 60.0}}
+    },
+    {
+      "name": "negative timeout is rejected",
+      "input": {"timeout_ms": -1},
+      "expected": {"error": "ValueError", "input_unchanged": true, "ok": false}
+    },
+    {
+      "name": "boolean timeout is rejected",
+      "input": {"timeout_ms": true},
+      "expected": {"error": "ValueError", "input_unchanged": true, "ok": false}
+    },
+    {
+      "name": "float timeout is rejected",
+      "input": {"timeout_ms": 1000.0},
+      "expected": {"error": "ValueError", "input_unchanged": true, "ok": false}
+    },
+    {
+      "name": "string timeout is rejected",
+      "input": {"timeout_ms": "1000"},
+      "expected": {"error": "ValueError", "input_unchanged": true, "ok": false}
+    },
+    {
+      "name": "null timeout is rejected",
+      "input": {"timeout_ms": null},
+      "expected": {"error": "ValueError", "input_unchanged": true, "ok": false}
+    },
+    {
+      "name": "array timeout is rejected",
+      "input": {"timeout_ms": []},
+      "expected": {"error": "ValueError", "input_unchanged": true, "ok": false}
+    }
+  ]
+}

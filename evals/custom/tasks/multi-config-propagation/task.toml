@@ -1,0 +1,23 @@
+schema_version = "1.4"
+
+[task]
+name = "code-agent/multi-config-propagation"
+version = "1.0.0"
+description = "First-party multi-file task: multi-config-propagation"
+authors = [{ name = "Code Agent" }]
+keywords = ["python", "first-party", "multi-file"]
+
+[metadata]
+category = "multi-file"
+split = "dev"
+
+[verifier]
+timeout_sec = 90.0
+environment_mode = "shared"
+
+[agent]
+timeout_sec = 300.0
+
+[environment]
+build_timeout_sec = 180.0
+workdir = "/app"

@@ -1,0 +1,11 @@
+{
+  "kind": "artifact",
+  "allowed_changes": ["answer.json"],
+  "checks": [
+    {
+      "name": "active function with reversed layer precedence",
+      "path": "answer.json",
+      "expected": {"file": "src/config_loader.py", "symbol": "load_settings"}
+    }
+  ]
+}

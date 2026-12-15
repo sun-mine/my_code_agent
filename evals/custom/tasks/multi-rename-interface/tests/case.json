@@ -1,0 +1,48 @@
+{
+  "kind": "rpc",
+  "client": "client.py",
+  "allowed_changes": ["pricing/catalog.py", "pricing/invoice.py"],
+  "checks": [
+    {
+      "name": "renamed public surface",
+      "input": {"op": "surface"},
+      "expected": {"ok": true, "result": {"has_lookup_price": false, "has_unit_price": true}, "input_unchanged": true}
+    },
+    {
+      "name": "catalog known sku",
+      "input": {"op": "price", "sku": "BAG"},
+      "expected": {"ok": true, "result": 3200, "input_unchanged": true}
+    },
+    {
+      "name": "catalog rejects normalized spelling",
+      "input": {"op": "price", "sku": " pen "},
+      "expected": {"ok": false, "error": "ValueError", "input_unchanged": true}
+    },
+    {
+      "name": "invoice uses renamed lookup",
+      "input": {"op": "invoice", "lines": [{"sku": "PEN", "quantity": 3}, {"sku": "BOOK", "quantity": 2}]},
+      "expected": {"ok": true, "result": 2075, "input_unchanged": true}
+    },
+    {
+      "name": "repeated sku lines",
+      "input": {"op": "invoice", "lines": [{"sku": "PEN", "quantity": 1}, {"sku": "PEN", "quantity": 4}]},
+      "expected": {"ok": true, "result": 625, "input_unchanged": true}
+    },
+    {
+      "name": "empty invoice regression",
+      "input": {"op": "invoice", "lines": []},
+      "expected": {"ok": true, "result": 0, "input_unchanged": true}
+    },
+    {
+      "name": "unknown sku through invoice",
+      "input": {"op": "invoice", "lines": [{"sku": "ERASER", "quantity": 1}]},
+      "expected": {"ok": false, "error": "ValueError", "input_unchanged": true}
+    },
+    {
+      "name": "boolean quantity is invalid",
+      "input": {"op": "invoice", "lines": [{"sku": "PEN", "quantity": true}]},
+      "expected": {"ok": false, "error": "ValueError", "input_unchanged": true}
+    }
+  ]
+}
+

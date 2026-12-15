@@ -1,0 +1,259 @@
+{
+  "allowed_changes": [
+    "src/dedupe.py"
+  ],
+  "category": "single-file",
+  "checks": [
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": [
+          "red",
+          "blue",
+          "green"
+        ]
+      },
+      "input": {
+        "items": [
+          "red",
+          "blue",
+          "red",
+          "green",
+          "blue"
+        ]
+      },
+      "name": "strings retain first-seen order"
+    },
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": []
+      },
+      "input": {
+        "items": []
+      },
+      "name": "empty list"
+    },
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": [
+          [
+            1
+          ],
+          {
+            "a": 1
+          },
+          [
+            2
+          ]
+        ]
+      },
+      "input": {
+        "items": [
+          [
+            1
+          ],
+          [
+            1
+          ],
+          {
+            "a": 1
+          },
+          {
+            "a": 1
+          },
+          [
+            2
+          ]
+        ]
+      },
+      "name": "arrays and objects are supported"
+    },
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": [
+          {
+            "a": 1,
+            "b": 2
+          },
+          {
+            "a": 2,
+            "b": 1
+          }
+        ]
+      },
+      "input": {
+        "items": [
+          {
+            "a": 1,
+            "b": 2
+          },
+          {
+            "a": 1,
+            "b": 2
+          },
+          {
+            "a": 2,
+            "b": 1
+          }
+        ]
+      },
+      "name": "object key order is ignored"
+    },
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": [
+          1,
+          1.0,
+          true,
+          false,
+          0,
+          null
+        ]
+      },
+      "input": {
+        "items": [
+          1,
+          1.0,
+          true,
+          false,
+          0,
+          null,
+          null
+        ]
+      },
+      "name": "JSON scalar types remain distinct"
+    },
+    {
+      "expected": {
+        "input_unchanged": true,
+        "ok": true,
+        "result": [
+          {
+            "x": [
+              [
+                1
+              ],
+              {
+                "y": false
+              }
+            ]
+          },
+          {
+            "x": [
+              [
+                1
+              ],
+              {
+                "y": true
+              }
+            ]
+          }
+        ]
+      },
+      "input": {
+        "items": [
+          {
+            "x": [
+              [
+                1
+              ],
+              {
+                "y": false
+              }
+            ]
+          },
+          {
+            "x": [
+              [
+                1
+              ],
+              {
+                "y": false
+              }
+            ]
+          },
+          {
+            "x": [
+              [
+                1
+              ],
+              {
+                "y": true
+              }
+            ]
+          }
+        ]
+      },
+      "name": "deep nested values"
+    },
+    {
+      "expected": {
+        "error": "ValueError",
+        "input_unchanged": true,
+        "ok": false
+      },
+      "input": {
+        "items": "aba"
+      },
+      "name": "string container is rejected"
+    },
+    {
+      "expected": {
+        "error": "ValueError",
+        "input_unchanged": true,
+        "ok": false
+      },
+      "input": {
+        "items": {
+          "a": 1
+        }
+      },
+      "name": "object container is rejected"
+    },
+    {
+      "expected": {
+        "error": "ValueError",
+        "input_unchanged": true,
+        "ok": false
+      },
+      "input": {
+        "items": null
+      },
+      "name": "null container is rejected"
+    },
+    {
+      "expected": {
+        "error": "ValueError",
+        "input_unchanged": true,
+        "ok": false
+      },
+      "input": {
+        "items": false
+      },
+      "name": "boolean container is rejected"
+    }
+  ],
+  "client": "client.py",
+  "fixture_files": [
+    "Dockerfile",
+    "client.py",
+    "src/__init__.py",
+    "src/dedupe.py"
+  ],
+  "id": "repair-stable-dedupe",
+  "kind": "rpc",
+  "protected_files": {
+    "client.py": "a6e440ce5f8cb953a4b1cc4ec1b1f7341a6fd41b38d1cca5e9d8509197ffafaa",
+    "src/__init__.py": "046e471e80068a25c0389f23d5a11d00319fdbd2bba0858dfdfc4fc6a4dafcd1"
+  },
+  "split": "final"
+}
