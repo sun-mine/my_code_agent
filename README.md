@@ -201,7 +201,7 @@ DEEPSEEK_API_KEY=填写你的DeepSeek开放平台密钥
 让 Agent 读取 GitHub Issue、PR 和仓库文件，再用原有本地工具修改代码、运行测试。在**实际启动后端的主机和 Python 环境**中安装（Python 3.10+，固定 MCP SDK 2.3.0）：
 
 ```bash
-python -m pip install -r requirements-mcp.txt
+python -m pip install -r requirements.txt
 export GITHUB_MCP_TOKEN='你的 GitHub PAT'
 export GITHUB_MCP_TIMEOUT=20
 ./start.sh
@@ -231,7 +231,7 @@ GitHub 服务和本地均限制只读，不加载创建、评论、合并等写�
 在实际运行后端的 Python 3.10+ 环境安装依赖，再分别启动两个进程：
 
 ```bash
-python -m pip install -r requirements-a2a.txt
+python -m pip install -r requirements.txt
 
 # 终端一：独立 Review Agent，读取本机 .env 中的模型配置。
 python a2a_review_server.py --port 8100 --data-dir .agent/review-service
@@ -364,8 +364,10 @@ python3 api_server.py
 
 ## 开发检查
 
+完整后端测试包含 Terminal-Bench，Harbor 要求 Python 3.12 或更高版本。CI 使用 Python 3.12。
+
 ```bash
-python3 -m pip install -r requirements-dev.txt
+python3 -m pip install -r requirements.txt -r evals/terminal_bench/requirements.txt
 python3 -m pytest -q tests
 npm --prefix frontend ci
 npm --prefix frontend test

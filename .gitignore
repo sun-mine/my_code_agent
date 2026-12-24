@@ -41,6 +41,7 @@ pnpm-debug.log*
 
 # Logs
 *.log
+!evals/custom/tasks/locate-*/environment/diagnostics/*.log
 
 # OS
 .DS_Store

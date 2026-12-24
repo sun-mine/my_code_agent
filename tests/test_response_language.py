@@ -162,7 +162,10 @@ def test_language_survives_tools_compaction_and_changes_on_next_user_turn(monkey
         token_threshold=1 if compact else 100000,
     )
     # Exercise a compaction that removes the original human request entirely.
-    monkeypatch.setattr(loop_module, "auto_compact", lambda *_: [user("[Compacted. Transcript: test]\nEnglish summary")])
+    monkeypatch.setattr(
+        loop_module, "auto_compact",
+        lambda *_, **kwargs: [user("[Compacted. Transcript: test]\nEnglish summary")],
+    )
     history = [user(user_text)]
     agent.run(history)
 

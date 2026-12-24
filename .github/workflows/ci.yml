@@ -17,10 +17,8 @@ jobs:
           cache: pip
           cache-dependency-path: |
             requirements.txt
-            requirements-dev.txt
-            requirements-mcp.txt
-            requirements-a2a.txt
-      - run: python -m pip install -r requirements-dev.txt -r requirements-mcp.txt -r requirements-a2a.txt
+            evals/terminal_bench/requirements.txt
+      - run: python -m pip install -r requirements.txt -r evals/terminal_bench/requirements.txt
       - run: python -m pytest -q -W error::pytest.PytestUnhandledThreadExceptionWarning tests
       - name: Offline evaluation harness (no model)
         run: python -m evals.runner --split all --run-name ci-offline --output /tmp/agent-eval-smoke

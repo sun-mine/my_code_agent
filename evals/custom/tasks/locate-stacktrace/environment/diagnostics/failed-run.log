@@ -1,0 +1,16 @@
+2026-12-08T02:14:51Z batch=customers input=fixtures/customers.json records=5
+2026-12-08T02:14:51Z record=101 normalized
+2026-12-08T02:14:51Z record=102 normalized
+Traceback (most recent call last):
+  File "/app/run_batch.py", line 7, in <module>
+    process_batch("fixtures/customers.json")
+  File "/app/src/pipeline.py", line 17, in process_batch
+    prepared = [prepare_for_insert(record) for record in records]
+  File "/app/src/pipeline.py", line 17, in <listcomp>
+    prepared = [prepare_for_insert(record) for record in records]
+  File "/app/src/normalizers.py", line 13, in prepare_for_insert
+    normalized = normalize_customer(record)
+  File "/app/src/normalizers.py", line 8, in normalize_customer
+    raise ValueError("customer email must be text")
+ValueError: customer email must be text
+2026-12-08T02:14:51Z batch=customers status=failed saved=0

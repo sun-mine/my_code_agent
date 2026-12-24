@@ -1,0 +1,7 @@
+2026-12-08T11:44:00Z entrypoint=app.py import=src.config_loader.load_settings
+2026-12-08T11:44:00Z loaded layer=config/defaults.json keys=color,endpoint,retries,timeout_seconds
+2026-12-08T11:44:00Z loaded layer=config/team.json keys=color,endpoint,retries,timeout_seconds
+2026-12-08T11:44:00Z loaded layer=config/user.json keys=endpoint,timeout_seconds
+2026-12-08T11:44:00Z expected precedence=user>team>defaults
+2026-12-08T11:44:00Z effective color=gray endpoint=https://default.invalid/api retries=3 timeout_seconds=30
+2026-12-08T11:44:00Z status=failed reason=effective_configuration_mismatch

@@ -1,0 +1,6 @@
+2026-12-08T15:03:10Z argv="scan" parsed_command=scan selected=src.commands.scan.run result_action=scan
+2026-12-08T15:03:11Z argv="status" parsed_command=status selected=src.commands.status.run result_action=status
+2026-12-08T15:03:12Z argv="sync" parsed_command=sync selected=src.commands.status.run result_action=status
+2026-12-08T15:03:13Z argv="sync --dry-run" parsed_command=sync selected=src.commands.status.run result_action=status dry_run=true
+2026-12-08T15:03:14Z argv="scan --dry-run" parsed_command=scan selected=src.commands.scan.run result_action=scan dry_run=true
+2026-12-08T15:03:15Z argv="unknown" parser_status=rejected

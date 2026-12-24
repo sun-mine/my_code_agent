@@ -146,7 +146,7 @@ class GitHubMCP:
             from mcp.client.streamable_http import streamable_http_client
         except ImportError as exc:
             raise RuntimeError(
-                "GitHub MCP dependencies are unavailable; install requirements-mcp.txt"
+                "GitHub MCP dependencies are unavailable; install requirements.txt"
             ) from exc
 
         headers = {

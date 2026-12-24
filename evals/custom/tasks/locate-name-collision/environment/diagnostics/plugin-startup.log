@@ -1,0 +1,6 @@
+2026-12-08T09:30:00Z register command=export class=LocalExportCommand source=src.plugins.local_export
+2026-12-08T09:30:00Z register command=audit-export class=AuditExportCommand source=src.plugins.audit_export
+2026-12-08T09:30:00Z collision command=export previous=LocalExportCommand replacement=CloudExportCommand
+2026-12-08T09:30:01Z request command=audit-export selected=AuditExportCommand status=ok
+2026-12-08T09:30:02Z request command=export selected=CloudExportCommand payload_keys=output_path,records
+2026-12-08T09:30:02Z request command=export status=failed error="KeyError: 'bucket'"
