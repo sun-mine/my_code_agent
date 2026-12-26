@@ -1,3 +1,7 @@
+import time
+from components.compactor import microcompact
+from core.tool_runtime import ToolExecutor, ToolStep, PARALLEL_READS
+from tools.base import BASE_TOOLS
 from anthropic import Anthropic
 from components.command_runner import CancellationToken, ToolResult
 from tools.base import BASE_HANDLERS
@@ -32,56 +36,57 @@ def run_subagent(
     prompt: str,
     agent_type: str = "Explore",
     cancellation_token: CancellationToken = None,
+    executor=None, parent_step=None, parent_call=None,
 ) -> str:
     token = cancellation_token or CancellationToken()
-    sub_tools = [
-        {"name": "bash", "description": "Run command.",
-         "input_schema": {"type": "object", "properties": {"command": {"type": "string"}}, "required": ["command"]}},
-        {"name": "read_file", "description": "Read file.",
-         "input_schema": {"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}},
-    ]
+    allowed = set(PARALLEL_READS)
     if agent_type != "Explore":
-        sub_tools += [
-            {"name": "write_file", "description": "Write file.",
-             "input_schema": {"type": "object", "properties": {"path": {"type": "string"}, "content": {"type": "string"}}, "required": ["path", "content"]}},
-            {"name": "edit_file", "description": "Edit file.",
-             "input_schema": {"type": "object", "properties": {"path": {"type": "string"}, "old_text": {"type": "string"}, "new_text": {"type": "string"}}, "required": ["path", "old_text", "new_text"]}},
-        ]
-    sub_handlers = {
-        "bash": BASE_HANDLERS["bash"],
-        "read_file": lambda **kw: BASE_HANDLERS["read_file"](**kw),
-        "write_file": lambda **kw: BASE_HANDLERS["write_file"](**kw),
-        "edit_file": lambda **kw: BASE_HANDLERS["edit_file"](**kw),
-    }
+        allowed.update(("write_file", "edit_file", "bash"))
+    if parent_step is not None:
+        allowed.intersection_update(parent_step.schemas)
+        definitions = parent_step.tools
+        handlers = parent_step.bindings
+    else:
+        definitions = BASE_TOOLS
+        handlers = BASE_HANDLERS
+    runtime = executor or ToolExecutor(run="standalone", emit=lambda _: None, token=token,
+                                       deadline=time.monotonic()+600, limit=100)
     sub_msgs = [{"role": "user", "content": prompt}]
-    resp = None
     for _ in range(30):
-        if token.is_cancelled:
+        if runtime.cancelled() or runtime.exhausted:
             return _cancelled_result()
-        resp = _request(
-            client, token, model=model, messages=sub_msgs,
-            tools=sub_tools, max_tokens=8000,
-        )
-        if resp is None or token.is_cancelled:
+        step = ToolStep(definitions, handlers, allowed=allowed,
+                        current=parent_step._current if parent_step else None)
+        request = dict(model=model, messages=microcompact(sub_msgs), tools=step.tools)
+        budget = runtime.request_budget(request)
+        if budget < 1:
+            return ToolResult("Error: child context or token budget exhausted", is_error=True)
+        resp = _request(client, token, max_tokens=budget, **request)
+        if resp is None or runtime.cancelled():
             return _cancelled_result()
+        if runtime.on_usage:
+            runtime.on_usage(getattr(resp, "usage", None), "subagent")
         sub_msgs.append({"role": "assistant", "content": resp.content})
         if resp.stop_reason != "tool_use":
-            break
+            return "".join(b.text for b in resp.content if hasattr(b, "text")) or "(no summary)"
         results = []
-        for b in resp.content:
-            if b.type == "tool_use":
-                if token.is_cancelled:
-                    return _cancelled_result()
-                h = sub_handlers.get(b.name, lambda **kw: "Unknown tool")
-                out = h(**b.input, _cancel_token=token)
-                content = out.model_content() if isinstance(out, ToolResult) else str(out)
-                results.append({
-                    "type": "tool_result",
-                    "tool_use_id": b.id,
-                    "content": content[:50000],
-                    "is_error": getattr(out, "is_error", False),
-                })
+        for block in resp.content:
+            if block.type != "tool_use":
+                continue
+            out = runtime.execute(step, block, "subagent", "child", parent_call)
+            results.append({"type": "tool_result", "tool_use_id": block.id,
+                            "content": out.model_content(), "is_error": out.is_error})
         sub_msgs.append({"role": "user", "content": results})
-    if resp:
-        return "".join(b.text for b in resp.content if hasattr(b, "text")) or "(no summary)"
-    return "(subagent failed)"
+    return ToolResult("Error: subagent round budget exhausted", is_error=True)
+
+
+TASK_TOOL = {"name": "task", "description": "Delegate read-only project exploration.",
+             "input_schema": {"type": "object", "properties": {"prompt": {"type": "string"}},
+                              "required": ["prompt"], "additionalProperties": False}}
+
+
+def delegate(client, model):
+    def invoke(prompt, **internal):
+        return run_subagent(client, model, prompt, "Explore", internal["_cancel_token"],
+                            internal["_executor"], internal["_parent_step"], internal["_parent_call"])
+    return invoke

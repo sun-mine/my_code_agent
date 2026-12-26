@@ -12,7 +12,9 @@ from components.memory_manager import MemoryManager
 from components.safety_manager import SafetyManager
 from components.error_recovery import ErrorRecoveryManager, init_error_recovery
 from tools import get_all_tools, create_all_handlers
-from core.subagent import run_subagent
+from core.subagent import delegate, TASK_TOOL
+from core.context_runtime import MemoryProvider
+from components.runtime_store import ARTIFACT_TOOL
 
 
 PROFILES = ("bash", "files", "full", "subagent")
@@ -57,10 +59,9 @@ def create_agent(cfg, client, *, profile=None, event_callback=None):
         safety=safety,
         compactor=None,
     )
-    handlers["task"] = lambda **kw: run_subagent(
-        client, model, kw["prompt"], kw.get("agent_type", "Explore"),
-        cancellation_token=kw.get("_cancel_token"),
-    )
+    handlers["task"] = delegate(client, model)
+    tools = [tool for tool in tools if tool["name"] in handlers]
+    tools.extend([TASK_TOOL, ARTIFACT_TOOL])
 
     # 自动生成工具列表描述
     tool_names = [t["name"] for t in tools]
@@ -85,18 +86,23 @@ Skills available:
             for category in ("memory", "task", "safety"):
                 names.update(categories[category])
         if profile == "subagent":
-            tools = [*tools, {"name": "task", "description": "Delegate a read-only exploration.",
-                "input_schema": {"type": "object", "properties": {"prompt": {"type": "string"}},
-                                 "required": ["prompt"]}}]
             names.add("task")
+        if profile in {"full", "subagent"}:
+            names.add("read_artifact")
         handlers = {k: v for k, v in handlers.items() if k in names}
-        tools = [t for t in tools if t["name"] in handlers]
+        tools = [t for t in tools if t["name"] in names]
         system = (f"You are a coding agent at {cfg.workdir}. Solve the task autonomously. "
                   "Use the available tools to apply changes and check your work. "
                   "Do not ask the user for input. Respect the task boundaries.")
 
     agent = AgentLoop(
         event_callback=event_callback,
+        workspace=cfg.workdir,
+        context_window=cfg.context_window,
+        read_workers=cfg.read_workers,
+        xml_tools=cfg.xml_tools,
+        auto_compaction=cfg.auto_compaction,
+        context_providers=(MemoryProvider(memory),) if profile in (None, "full", "subagent") else (),
         client=client,
         model=model,
         system=system,

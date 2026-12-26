@@ -3,6 +3,8 @@
 让智能体能够使用安全机制
 """
 
+from functools import partial
+
 CATEGORY = "safety"
 
 # 全局安全管理器实例
@@ -172,7 +174,7 @@ SAFETY_TOOLS = [
 
 def safety_checkpoint(**kwargs):
     """创建检查点"""
-    safety = get_safety()
+    safety = kwargs.get("_manager") or get_safety()
     if not safety:
         return "安全系统未初始化"
     
@@ -185,7 +187,7 @@ def safety_checkpoint(**kwargs):
 
 def safety_list_checkpoints(**kwargs):
     """列出检查点"""
-    safety = get_safety()
+    safety = kwargs.get("_manager") or get_safety()
     if not safety:
         return "安全系统未初始化"
     
@@ -204,7 +206,7 @@ def safety_list_checkpoints(**kwargs):
 
 def safety_restore(**kwargs):
     """恢复检查点"""
-    safety = get_safety()
+    safety = kwargs.get("_manager") or get_safety()
     if not safety:
         return "安全系统未初始化"
     
@@ -216,7 +218,7 @@ def safety_restore(**kwargs):
 
 def safety_rollback(**kwargs):
     """回滚"""
-    safety = get_safety()
+    safety = kwargs.get("_manager") or get_safety()
     if not safety:
         return "安全系统未初始化"
     
@@ -224,7 +226,7 @@ def safety_rollback(**kwargs):
 
 def safety_delete_checkpoint(**kwargs):
     """删除检查点"""
-    safety = get_safety()
+    safety = kwargs.get("_manager") or get_safety()
     if not safety:
         return "安全系统未初始化"
     
@@ -232,7 +234,7 @@ def safety_delete_checkpoint(**kwargs):
 
 def safety_enter_sandbox(**kwargs):
     """进入沙箱"""
-    safety = get_safety()
+    safety = kwargs.get("_manager") or get_safety()
     if not safety:
         return "安全系统未初始化"
     
@@ -240,7 +242,7 @@ def safety_enter_sandbox(**kwargs):
 
 def safety_exit_sandbox(**kwargs):
     """退出沙箱"""
-    safety = get_safety()
+    safety = kwargs.get("_manager") or get_safety()
     if not safety:
         return "安全系统未初始化"
     
@@ -248,7 +250,7 @@ def safety_exit_sandbox(**kwargs):
 
 def safety_assess_risk(**kwargs):
     """评估风险"""
-    safety = get_safety()
+    safety = kwargs.get("_manager") or get_safety()
     if not safety:
         return "安全系统未初始化"
     
@@ -273,7 +275,7 @@ def safety_assess_risk(**kwargs):
 
 def safety_audit_log(**kwargs):
     """审计日志"""
-    safety = get_safety()
+    safety = kwargs.get("_manager") or get_safety()
     if not safety:
         return "安全系统未初始化"
     
@@ -293,7 +295,7 @@ def safety_audit_log(**kwargs):
 
 def safety_history(**kwargs):
     """操作历史"""
-    safety = get_safety()
+    safety = kwargs.get("_manager") or get_safety()
     if not safety:
         return "安全系统未初始化"
     
@@ -301,7 +303,7 @@ def safety_history(**kwargs):
 
 def safety_stats(**kwargs):
     """安全统计"""
-    safety = get_safety()
+    safety = kwargs.get("_manager") or get_safety()
     if not safety:
         return "安全系统未初始化"
     
@@ -340,7 +342,8 @@ def get_tools():
     return SAFETY_TOOLS
 
 def create_handlers(**ctx):
-    s = ctx.get("safety")
-    if s:
-        init_safety(s)
-    return dict(SAFETY_HANDLERS)
+    manager = ctx.get("safety")
+    if manager is None:
+        return {}
+    return {name: partial(fn, _manager=manager)
+            for name, fn in SAFETY_HANDLERS.items()}

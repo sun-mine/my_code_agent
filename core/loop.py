@@ -1,5 +1,5 @@
 import json
-import inspect
+from pathlib import Path
 import re
 import threading
 import time
@@ -7,7 +7,10 @@ import uuid
 from typing import List, Dict, Any, Callable, Optional
 from anthropic import Anthropic
 from anthropic.types import TextBlock, ToolUseBlock
-from components.compactor import microcompact, auto_compact, compact_tool_inputs, estimate_tokens
+from components.compactor import auto_compact
+from components.runtime_store import RuntimeStore, ARTIFACT_TOOL, digest
+from core.context_runtime import ContextBuilder
+from core.tool_runtime import ToolStep, ToolExecutor, ordered_batch, PLANNING, failed
 from components.background_manager import BackgroundManager
 from components.command_runner import CancellationToken, ToolResult
 from components.message_bus import MessageBus
@@ -17,13 +20,6 @@ from core.response_language import (
     request_language, response_language_instructions, response_language_reminder,
     with_response_language_reminder,
 )
-
-# 需要用户审批才能执行的工具（在 manual 模式下会触发审批回调）
-APPROVAL_TOOLS = {"bash", "write_file", "edit_file", "task", "background_run"}
-
-# Tools that are safe/expected during plan mode (don't break the planning flow)
-_PLANNING_TOOLS = {"TodoWrite", "load_tools", "read_file", "list_files", "glob", "grep", "lookup_symbol", "memory_recall", "memory_store", "choices"}
-
 
 class AgentInterrupted(Exception):
     """用户中断执行异常"""
@@ -139,6 +135,8 @@ def _parse_xml_tool_calls(text: str, known_tools: set) -> list:
         re.DOTALL
     )
 
+    if pattern.sub("", text).strip():
+        return []
     for match in pattern.finditer(text):
         tool_name = match.group(1)
         body = match.group(2).strip()
@@ -207,6 +205,12 @@ class AgentLoop:
         action_continuation: bool = True,
         context_tools: Optional[Callable[[Any], list]] = None,
         read_only_tools=(),
+        workspace=None,
+        context_window=128000,
+        read_workers=1,
+        xml_tools=False,
+        auto_compaction=True,
+        context_providers=(),
     ):
         self.client = client
         self.model = model
@@ -225,7 +229,20 @@ class AgentLoop:
         self.action_continuation = action_continuation
         self.context_tools = context_tools
         self.read_only_tools = frozenset(read_only_tools)
-        self.planning_tools = _PLANNING_TOOLS | self.read_only_tools
+        self.planning_tools = PLANNING | self.read_only_tools
+        self.workspace = Path(workspace).resolve() if workspace else None
+        self.context_window = context_window
+        self.xml_tools = xml_tools
+        self.auto_compaction = auto_compaction
+        self.context_providers = context_providers
+        self.read_workers = max(1, min(8, read_workers))
+        self.session_id = uuid.uuid4().hex
+        self.last_context = None
+        self._initial_tools = list(tools)
+        self._initial_handlers = dict(tool_handlers)
+        self._event_lock = threading.RLock()
+        self._event_seq = 0
+        self._step_id = None
         self._budget_reason = None
         self._run_deadline = None
         self._rounds_without_todo = 0
@@ -236,7 +253,15 @@ class AgentLoop:
         self._state = "idle"  # idle | thinking | executing_tool
 
     def _emit(self, event: Dict):
-        """发送结构化事件（stdout + 回调）"""
+        with self._event_lock:
+            self._event_seq += 1
+            envelope = dict(schema_version=1, event_id=uuid.uuid4().hex, seq=self._event_seq,
+                            session_id=self.session_id, agent_id="lead", step_id=self._step_id,
+                            workspace_id=digest(str(self.workspace))[:16],
+                            run_id=self._current_run_id, ts=time.time())
+            self._publish({**envelope, **event})
+
+    def _publish(self, event):
         event_type = event.get("type", "unknown")
         try:
             line = json.dumps(event, ensure_ascii=False)
@@ -305,19 +330,38 @@ class AgentLoop:
             self._run_deadline = None
             return True
 
-    def _handler_kwargs(self, handler: Callable, tool_input: Dict) -> Dict:
-        kwargs = dict(tool_input)
-        try:
-            params = inspect.signature(handler).parameters.values()
-            accepts_extra = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params)
-            names = {p.name for p in params}
-        except (TypeError, ValueError):
-            accepts_extra, names = False, set()
-        if accepts_extra or "_cancel_token" in names:
-            kwargs["_cancel_token"] = self._cancel_token
-        if accepts_extra or "_run_id" in names:
-            kwargs["_run_id"] = self._current_run_id
-        return kwargs
+    def _load_tools(self, categories, **_):
+        labels = list(dict.fromkeys(c.strip() for c in categories.split(",") if c.strip()))
+        if not labels:
+            return failed("invalid", "Specify at least one category")
+        additions, updates, unknown, loaded = [], {}, [], []
+        existing = {t["name"]: t for t in self.tools}
+        for label in labels:
+            tools, handlers = self.tool_loader([label])
+            if not tools:
+                unknown.append(label)
+                continue
+            for tool in tools:
+                name = tool["name"]
+                if name in existing and existing[name] != tool:
+                    return failed("invalid", f"Tool name conflict: {name}")
+                if name in existing:
+                    loaded.append(name)
+                elif name in handlers:
+                    additions.append(tool)
+                    updates[name] = handlers[name]
+                    existing[name] = tool
+                else:
+                    unknown.append(name)
+        if unknown:
+            return failed("unavailable", "Unknown or unavailable: " + ", ".join(unknown))
+        self.tools.extend(additions)
+        self.tool_handlers.update(updates)
+        return f"Loaded for next step: {list(updates)}. Already loaded: {loaded}"
+
+    def _step(self, allowed=None):
+        return ToolStep(self.tools, self.tool_handlers, allowed=allowed,
+                        current=lambda: (self.tools, self.tool_handlers))
 
     @staticmethod
     def _tool_output(output):
@@ -359,17 +403,7 @@ class AgentLoop:
                                  name=name, input=call["input"])
             messages.append({"role": "assistant", "content": [block]})
             self._state = "executing_tool"
-            self._emit({"type": "tool_start", "name": name, "input": block.input,
-                        "purpose": "context", "tool_use_id": block.id,
-                        "run_id": self._current_run_id, "ts": time.time()})
-            handler = self.tool_handlers[name]
-            try:
-                if self._interrupt_flag.is_set() or self._budget_exhausted() or self._cancel_token.is_cancelled:
-                    output = ToolResult("Error: Context fetch cancelled", is_error=True, cancelled=True)
-                else:
-                    output = handler(**self._handler_kwargs(handler, block.input))
-            except Exception as exc:
-                output = ToolResult(f"Error: {exc}", is_error=True)
+            output = self.executor.execute(self._step(self.read_only_tools), block, "context")
             results = []
             self._record_tool_result(results, block, output, purpose="context")
             messages.append({"role": "user", "content": results})
@@ -385,7 +419,7 @@ class AgentLoop:
         return self._current_run_id
 
     def run(self, messages: list, run_id: Optional[str] = None, plan_mode: bool = False,
-            load_context: bool = True) -> str:
+            load_context: bool = True, session_id=None) -> str:
         """
         运行主循环。
         run_id: 本次运行的唯一标识，用于前端跟踪与中断控制；若不传则自动生成。
@@ -393,6 +427,16 @@ class AgentLoop:
         返回最终文本响应（供同步场景使用）。
         """
         run_id = self.prepare_run(run_id)
+        self.session_id = session_id or self.session_id
+        self.last_context = None
+        self.journal_seq = None
+        self._step_id = None
+        if self.tool_loader:
+            self.tools = list(self._initial_tools)
+            self.tool_handlers = dict(self._initial_handlers)
+            self.tool_handlers["load_tools"] = self._load_tools
+        if any(t["name"] == "choices" for t in self.tools):
+            self.tool_handlers["choices"] = lambda **kw: "Options presented to user"
         self._state = "thinking"
         final_text = ""
         plan_text = ""        # Accumulate all assistant text in plan mode
@@ -425,15 +469,24 @@ class AgentLoop:
             "ts": time.time(),
         })
 
-        def record_usage(usage):
+        usage_lock = threading.RLock()
+
+        def record_usage(usage, source="model"):
+            with usage_lock:
+                _charge(usage, source)
+
+        def _charge(usage, source):
             nonlocal tokens_used
             if not usage:
                 return
-            input_tokens = getattr(usage, "input_tokens", 0)
+            input_tokens = sum(getattr(usage, key, 0) or 0 for key in (
+                "input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
             output_tokens = getattr(usage, "output_tokens", 0)
             tokens_used += input_tokens + output_tokens
+            if source == "model" and self.last_context:
+                self.last_context.update(actual_input_tokens=input_tokens, actual_output_tokens=output_tokens)
             self._emit({
-                "type": "usage", "input_tokens": input_tokens, "output_tokens": output_tokens,
+                "type": "usage", "source": source, "input_tokens": input_tokens, "output_tokens": output_tokens,
                 "run_id": self._current_run_id, "ts": time.time(),
             })
             if tokens_used >= self.limits.max_tokens:
@@ -443,17 +496,32 @@ class AgentLoop:
                     "used_tokens": tokens_used, "limit_tokens": self.limits.max_tokens,
                 })
 
-        def summarize_history(kind):
-            compacted = auto_compact(
-                self.client, self.model, messages,
-                token_budget=self.limits.max_tokens - tokens_used, on_usage=record_usage,
-            )
-            if compacted is not messages:
-                messages[:] = compacted
-                self._emit({"type": "system", "message": kind, "ts": time.time()})
-            self._check_interrupt()
+        def remaining():
+            return self.limits.max_tokens - tokens_used
 
+        def summarize_history(kind):
+            applied = builder.compact(auto_compact, self.client, self.model,
+                                      min(remaining(), self.context_window),
+                                      lambda u: record_usage(u, "summary"), self._emit, kind)
+            self._check_interrupt()
+            return applied
+
+        builder = store = None
+        self.executor = None
         try:
+            store = RuntimeStore(self.workspace, self.session_id, keep_open=True) if self.workspace else None
+            if store and any(t["name"] == "read_artifact" for t in self.tools):
+                self.tool_handlers["read_artifact"] = store.read_artifact
+            self.executor = ToolExecutor(run=run_id, emit=self._emit, token=run_token,
+                deadline=deadline, limit=self.limits.max_tool_calls, approve=self.approval_callback,
+                store=store, readonly=self.read_only_tools, on_usage=record_usage, remaining=remaining, window=self.context_window)
+            candidates = []
+            for provider in self.context_providers:
+                try:
+                    candidates.extend(provider(messages[-1]["content"]))
+                except Exception as exc:
+                    self._emit({"type": "provider_error", "reason": type(exc).__name__})
+            builder = ContextBuilder(messages, store, run_id, candidates)
             if load_context:
                 tool_calls = self._load_context(messages)
             while True:
@@ -461,9 +529,6 @@ class AgentLoop:
                 if rounds >= self.limits.max_rounds:
                     raise RunBudgetExceeded("max_rounds")
                 rounds += 1
-                microcompact(messages)
-                if estimate_tokens(compact_tool_inputs(messages)) > self.token_threshold:
-                    summarize_history("auto-compact")
 
                 try:
                     notifs = self.bg.drain(self._current_run_id)
@@ -481,9 +546,11 @@ class AgentLoop:
                 self._state = "thinking"
                 self._emit({"type": "agent_state", "state": "thinking", "run_id": self._current_run_id, "ts": time.time()})
 
-                # Plan mode: only expose planning tools to prevent premature execution
-                api_tools: List[Dict] = [t for t in self.tools if t['name'] in self.planning_tools] if plan_mode else self.tools
-
+                step = self._step(self.planning_tools if plan_mode else None)
+                self._step_id = step.id
+                api_tools = step.tools
+                self._emit({"type": "step_prepared", "version": step.version,
+                            "tools": list(step.schemas)})
                 # Use streaming API — capture text + thinking in real-time, batched
                 round_text = ""
                 _batch_text = ""
@@ -509,26 +576,45 @@ class AgentLoop:
                         _batch_text = ""
                     _last_flush = time.time()
 
-                request_messages = messages
-                if pending_continuation:
-                    # Keep each streamed assistant round in history, while the
-                    # controller's recovery instruction stays request-local.
-                    request_messages = [*messages, {"role": "user", "content": pending_continuation}]
-                    pending_continuation = None
-                request_messages = with_response_language_reminder(
-                    compact_tool_inputs(request_messages), language_reminder
-                )
-                estimated_input = estimate_tokens({
-                    "system": request_system, "messages": request_messages, "tools": api_tools,
-                })
-                remaining = self.limits.max_tokens - tokens_used
-                output_budget = min(8000, remaining - estimated_input)
+                reserve = min(8000, max(1, self.context_window // 4))
+                margin = self.context_window // 50
+
+                def build(aggressive=False):
+                    return builder.build(request_system, api_tools, language_reminder,
+                                         pending_continuation, aggressive=aggressive)
+
+                def pressure(plan):
+                    return plan["estimated_tokens"] > min(self.token_threshold,
+                        self.context_window - reserve - margin, remaining() - reserve)
+
+                system, request_messages, plan = build()
+                if pressure(plan):
+                    before = plan["estimated_tokens"]
+                    builder.include_candidates = False
+                    system, request_messages, plan = build(True)
+                    if self.auto_compaction and pressure(plan) and summarize_history("auto-compact"):
+                        system, request_messages, plan = build(True)
+                    self._emit({"type": "context_reduced", "before_tokens": before,
+                                "after_tokens": plan["estimated_tokens"]})
+                pending_continuation = None
+                estimated_input = plan["estimated_tokens"]
+                available = self.context_window - margin - estimated_input
+                output_budget = min(reserve, available, remaining() - estimated_input)
+                plan.update(window_limit=self.context_window, run_remaining=remaining(),
+                            output_budget=output_budget, margin=margin, step_id=step.id,
+                            session_id=self.session_id)
+                plan.update(model=self.model, tool_version=step.version, output_reserve=reserve)
+                if store:
+                    store.append(run_id, "context_plan", plan)
+                self.last_context = plan
+                self._emit({"type": "context_built", **plan})
                 if output_budget < 1:
                     self._emit({
                         "type": "token_budget", "stage": "before_request", "round": rounds,
-                        "remaining_tokens": remaining, "estimated_input_tokens": estimated_input,
+                        "remaining_tokens": remaining(), "estimated_input_tokens": estimated_input,
                     })
-                    raise RunBudgetExceeded("max_tokens")
+                    raise RunBudgetExceeded("context_window" if available < 1 else "max_tokens")
+                self._emit({"type": "request_sent", "request_id": step.id})
                 try:
                     request_client = self.client
                     if hasattr(request_client, "with_options"):
@@ -538,7 +624,7 @@ class AgentLoop:
                     self._check_interrupt()
                     with request_client.messages.stream(
                         model=self.model,
-                        system=request_system,
+                        system=system,
                         messages=request_messages,
                         tools=api_tools,
                         max_tokens=output_budget,
@@ -581,42 +667,25 @@ class AgentLoop:
 
                 record_usage(getattr(response, "usage", None))
 
-                # Check if we have native tool_use blocks
+                self._emit({"type": "request_finished", "request_id": step.id, "estimated_tokens": estimated_input})
                 content_types = [getattr(blk, 'type', 'unknown') for blk in response.content]
-                print(f"[DEBUG] response content types: {content_types}, stop_reason={response.stop_reason}")
                 native_tool_uses = [blk for blk in response.content if getattr(blk, 'type', None) == 'tool_use']
 
-                known_names = {t['name'] for t in self.tools}
+                known_names = set(step.schemas)
 
                 if native_tool_uses:
                     # Native Anthropic tool use - normal handling below
                     tool_blocks = native_tool_uses
-                elif round_text.strip():
+                elif self.xml_tools and round_text.strip().startswith("<") and "```" not in round_text:
                     # Fallback: parse XML-style tool calls from text (DeepSeek compatibility)
-                    print(f"[DEBUG] Parsing XML tools, known_names={known_names}")
-                    print(f"[DEBUG] round_text preview: {round_text[:300]}")
                     parsed = _parse_xml_tool_calls(round_text, known_names)
-                    print(f"[DEBUG] parsed tools: {parsed}")
                     if parsed:
                         # Create synthetic tool_use-like blocks from parsed XML
                         tool_blocks = []
                         for p in parsed:
                             block_id = f"synth_{uuid.uuid4().hex[:12]}"
                             tool_blocks.append(_SyntheticToolUse(block_id, p['name'], p['input']))
-                        # Replace the assistant message content with the synthetic blocks
-                        # so tool results reference correctly
-                        synth_content = []
-                        # Include text before first tool call
-                        first_tool_match = re.search(
-                            rf'<({ "|".join(re.escape(t["name"]) for t in parsed)})>',
-                            round_text
-                        )
-                        if first_tool_match:
-                            prefix = round_text[:first_tool_match.start()].strip()
-                            if prefix:
-                                synth_content.append(TextBlock(text=prefix, type='text'))
-                        synth_content.extend(tool_blocks)
-                        messages[-1] = {"role": "assistant", "content": synth_content}
+                        messages[-1] = {"role": "assistant", "content": tool_blocks}
                     else:
                         tool_blocks = []
                 else:
@@ -685,129 +754,36 @@ class AgentLoop:
                 manual_compress = False
                 plan_only = plan_mode  # True if we're in plan mode and this round only uses planning tools
 
-                for block_index, block in enumerate(tool_blocks):
-                    if getattr(block, 'type', None) != "tool_use":
+                if len({b.id for b in tool_blocks}) != len(tool_blocks):
+                    messages.pop()
+                    raise ValueError("Duplicate tool call ID in response")
+                builder.sync()
+                self._state = "executing_tool"
+                source = "verification" if verification_round else "agent"
+
+                def execute(block):
+                    return self.executor.execute(step, block, source)
+
+                workers = self.read_workers if self.executor.calls + len(tool_blocks) <= self.limits.max_tool_calls else 1
+                outputs = ordered_batch(tool_blocks, execute, workers)
+                for block, output in zip(tool_blocks, outputs):
+                    self._record_tool_result(results, block, output, purpose=source)
+                    if verification_round and getattr(output, "status", None) not in {
+                            "denied", "revoked", "unavailable", "unknown", "invalid"}:
+                        verification_result = self._tool_output(output)[2]
+                    if getattr(output, "is_error", False):
                         continue
-                    if tool_calls >= self.limits.max_tool_calls:
-                        self._budget_reason = "max_tool_calls"
-                    if self._interrupt_flag.is_set() or self._budget_exhausted():
-                        for pending in tool_blocks[block_index:]:
-                            if getattr(pending, 'type', None) == "tool_use":
-                                self._record_tool_result(
-                                    results, pending,
-                                    ToolResult(
-                                        f"Error: {self._budget_reason or 'Tool cancelled'}",
-                                        is_error=True,
-                                        cancelled=self._interrupt_flag.is_set(),
-                                    ),
-                                )
-                        break
-                    tool_calls += 1
                     if block.name == "compress":
                         manual_compress = True
-                    if plan_mode and block.name not in self.planning_tools:
-                        plan_only = False  # Non-planning tool detected
-
-                    self._state = "executing_tool"
-
-                    # 如果该工具需要用户审批，先请求审批（callback 内部决定是否推送事件）
-                    if self.approval_callback and block.name in APPROVAL_TOOLS:
-                        approved = self.approval_callback(block.id, block.name, block.input)
-                        if not approved:
-                            self._record_tool_result(
-                                results, block,
-                                ToolResult("[用户已跳过此操作]", is_error=True),
-                            )
-                            continue
-
-                    self._emit({
-                        "type": "tool_start",
-                        "name": block.name,
-                        "input": block.input,
-                        "purpose": "verification" if verification_round else "agent",
-                        "tool_use_id": block.id,
-                        "run_id": self._current_run_id,
-                        "ts": time.time(),
-                    })
-                    if self._interrupt_flag.is_set() or self._budget_exhausted() or self._cancel_token.is_cancelled:
-                        self._record_tool_result(
-                            results, block,
-                            ToolResult(
-                                f"Error: {self._budget_reason or 'Tool cancelled'}",
-                                is_error=True,
-                                cancelled=True,
-                            ),
-                        )
-                        continue
-
-                    # Special: choices — parse options and emit options_presented event
                     if block.name == "choices":
-                        options_raw = block.input.get("options", "")
-                        if not options_raw:
-                            # Model used key:value format — reconstruct options string
-                            options_raw = "\n".join(
-                                f"{k}: {v}" for k, v in block.input.items()
-                                if k not in ("options",)
-                            )
-                        options = _parse_choices_options(options_raw)
-                        all_choices_options.extend(options)
+                        all_choices_options.extend(_parse_choices_options(block.input.get("options", "")))
                         choices_used = True
-                        output = "Options presented to user"
-                        self._record_tool_result(results, block, output)
-                        continue
-
-                    # Special: load_tools — dynamically load tool categories
-                    if block.name == "load_tools" and self.tool_loader:
-                        cats = [c.strip() for c in block.input.get("categories", "").split(",") if c.strip()]
-                        try:
-                            new_tools, new_handlers = self.tool_loader(cats)
-                            existing = {t["name"] for t in self.tools}
-                            added_names = []
-                            for t in new_tools:
-                                if t["name"] not in existing:
-                                    self.tools.append(t)
-                                    added_names.append(t["name"])
-                            self.tool_handlers.update(new_handlers)
-                            output = f"Loaded {len(added_names)} tools: {', '.join(added_names)}" if added_names else "All requested tools already loaded."
-                        except Exception as e:
-                            output = f"Failed to load tools: {e}"
-                        self._record_tool_result(results, block, output)
-                        continue
-
-                    handler = self.tool_handlers.get(block.name)
-                    try:
-                        tool_input = dict(block.input)
-                        if block.name == "bash":
-                            tool_input["timeout"] = max(0.01, min(
-                                float(tool_input.get("timeout", 120)),
-                                deadline - time.monotonic(),
-                            ))
-                            # Custom handlers need not accept the runner's timeout option.
-                            parameters = inspect.signature(handler).parameters if handler else {}
-                            if not any(p.kind == inspect.Parameter.VAR_KEYWORD for p in parameters.values()) and "timeout" not in parameters:
-                                tool_input.pop("timeout")
-                        output = (
-                            handler(**self._handler_kwargs(handler, tool_input))
-                            if handler else ToolResult(
-                                f"Unknown tool: {block.name}", is_error=True
-                            )
-                        )
-                    except AgentInterrupted:
-                        self._interrupt_flag.set()
-                        output = ToolResult(
-                            "Error: Tool cancelled",
-                            is_error=True,
-                            cancelled=True,
-                        )
-                    except Exception as e:
-                        output = ToolResult(f"Error: {e}", is_error=True)
-
-                    self._record_tool_result(results, block, output)
-                    if verification_round:
-                        verification_result = self._tool_output(output)[2]
                     if block.name == "TodoWrite":
                         used_todo = True
                         plan_todo_used = True
+                tool_calls = self.executor.calls
+                if self.executor.exhausted:
+                    self._budget_reason = "max_tool_calls"
 
                 if self.todo and hasattr(self.todo, 'has_open_items'):
                     self._rounds_without_todo = 0 if used_todo else self._rounds_without_todo + 1
@@ -902,6 +878,9 @@ class AgentLoop:
                 "ts": time.time(),
             })
         finally:
+            if self.executor:
+                self.executor.closed = True
+                tool_calls = self.executor.calls
             timer.cancel()
             timer.join()
             # A deadline/provider error can arrive after publishing tool_use but
@@ -915,6 +894,16 @@ class AgentLoop:
                          "content": f"Tool not completed: {stop_reason}", "is_error": True}
                         for block in dangling
                     ]})
+            if builder:
+                try:
+                    builder.sync()
+                    if store:
+                        self.journal_seq = store.latest()
+                except Exception as exc:
+                    outcome, stop_reason = "failed", "persistence_error"
+                    self._emit({"type": "error", "message": str(exc)})
+            if store:
+                store.close()
             _final_run_id = run_id
             self.release_run(run_id)
             self._emit({

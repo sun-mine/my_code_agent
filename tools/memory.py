@@ -3,6 +3,8 @@
 让智能体能够存储和检索记忆
 """
 
+from functools import partial
+
 CATEGORY = "memory"
 
 # 全局记忆管理器实例
@@ -155,7 +157,7 @@ MEMORY_TOOLS = [
 
 def memory_store(**kwargs):
     """存储记忆"""
-    mem = get_memory()
+    mem = kwargs.get("_manager") or get_memory()
     if not mem:
         return "记忆系统未初始化"
     
@@ -169,7 +171,7 @@ def memory_store(**kwargs):
 
 def memory_recall(**kwargs):
     """回忆记忆"""
-    mem = get_memory()
+    mem = kwargs.get("_manager") or get_memory()
     if not mem:
         return "记忆系统未初始化"
     
@@ -180,7 +182,7 @@ def memory_recall(**kwargs):
 
 def memory_search(**kwargs):
     """搜索记忆"""
-    mem = get_memory()
+    mem = kwargs.get("_manager") or get_memory()
     if not mem:
         return "记忆系统未初始化"
     
@@ -201,7 +203,7 @@ def memory_search(**kwargs):
 
 def memory_experience(**kwargs):
     """记录经验"""
-    mem = get_memory()
+    mem = kwargs.get("_manager") or get_memory()
     if not mem:
         return "记忆系统未初始化"
     
@@ -217,7 +219,7 @@ def memory_experience(**kwargs):
 
 def memory_query_experience(**kwargs):
     """查询经验"""
-    mem = get_memory()
+    mem = kwargs.get("_manager") or get_memory()
     if not mem:
         return "记忆系统未初始化"
     
@@ -238,7 +240,7 @@ def memory_query_experience(**kwargs):
 
 def memory_stats(**kwargs):
     """记忆统计"""
-    mem = get_memory()
+    mem = kwargs.get("_manager") or get_memory()
     if not mem:
         return "记忆系统未初始化"
     
@@ -256,7 +258,7 @@ def memory_stats(**kwargs):
 
 def memory_session_context(**kwargs):
     """会话上下文"""
-    mem = get_memory()
+    mem = kwargs.get("_manager") or get_memory()
     if not mem:
         return "记忆系统未初始化"
     
@@ -264,7 +266,7 @@ def memory_session_context(**kwargs):
 
 def memory_working_context(**kwargs):
     """工作上下文"""
-    mem = get_memory()
+    mem = kwargs.get("_manager") or get_memory()
     if not mem:
         return "记忆系统未初始化"
     
@@ -285,7 +287,8 @@ def get_tools():
     return MEMORY_TOOLS
 
 def create_handlers(**ctx):
-    mem = ctx.get("memory")
-    if mem:
-        init_memory(mem)
-    return dict(MEMORY_HANDLERS)
+    manager = ctx.get("memory")
+    if manager is None:
+        return {}
+    return {name: partial(fn, _manager=manager)
+            for name, fn in MEMORY_HANDLERS.items()}

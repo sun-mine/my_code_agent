@@ -43,7 +43,7 @@ def provenance(args, lock, tasks, argv):
     sources = [PROJECT_ROOT / "agent_cli.py", PROJECT_ROOT / "evals/terminal_bench/adapter.py",
                PROJECT_ROOT / "evals/terminal_bench/metrics.py"]
     for folder in ("core", "components", "tools"):
-        sources.extend((PROJECT_ROOT / folder).glob("*.py"))
+        sources.extend((PROJECT_ROOT / folder).rglob("*.py"))
     result = {"created_at_utc": datetime.now(timezone.utc).isoformat(),
               "suite": lock["name"], "version": lock["version"],
               "manifest_sha256": lock["manifest_sha256"], "split": args.split,
@@ -52,7 +52,7 @@ def provenance(args, lock, tasks, argv):
               "agent_source_sha256": {
                   p.relative_to(PROJECT_ROOT).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
                   for p in sorted(sources)},
-              "token_budget_semantics": "loop input+output; cache excluded by current limiter"}
+              "token_budget_semantics": "SDK input + cache reads/writes + output across root, summaries and delegated requests"}
     if args.action == "run":
         load_environment()
         cfg = Config(model_override=args.model)

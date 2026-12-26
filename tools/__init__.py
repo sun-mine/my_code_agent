@@ -9,6 +9,9 @@ Each tool module should export:
 import importlib
 import pkgutil
 import os
+import logging
+
+log = logging.getLogger(__name__)
 
 _TOOL_MODULES = None
 _TOOLS_CACHE = None
@@ -33,7 +36,7 @@ def _discover_modules():
             mod = importlib.import_module(f".{name}", package=__package__)
             _TOOL_MODULES.append(mod)
         except Exception:
-            pass
+            log.exception("Could not import tool module %s", name)
     return _TOOL_MODULES
 
 
@@ -98,29 +101,25 @@ def get_all_categories() -> dict:
 
 
 def create_all_handlers(**ctx):
-    """Create handlers from all tool modules with given context dependencies."""
-    handlers = {}
-    for mod in _discover_modules():
-        if hasattr(mod, "create_handlers"):
-            try:
-                handlers.update(mod.create_handlers(**ctx))
-            except Exception:
-                pass
-    return handlers
+    return create_handlers_for_categories(None, **ctx)
 
 
-def create_handlers_for_categories(categories: list, **ctx):
-    """Create handlers only for specific categories."""
+def create_handlers_for_categories(categories, **ctx):
     handlers = {}
-    cat_set = set(categories)
     for mod in _discover_modules():
-        if _module_category(mod) not in cat_set:
+        if categories is not None and _module_category(mod) not in categories:
             continue
-        if hasattr(mod, "create_handlers"):
-            try:
-                handlers.update(mod.create_handlers(**ctx))
-            except Exception:
-                pass
+        if not hasattr(mod, "create_handlers"):
+            continue
+        try:
+            new = mod.create_handlers(**ctx)
+        except Exception:
+            log.exception("Tool plugin unavailable: %s", mod.__name__)
+            continue
+        collision = handlers.keys() & new.keys()
+        if collision:
+            raise ValueError(f"Duplicate handlers in {mod.__name__}: {sorted(collision)}")
+        handlers.update(new)
     return handlers
 
 

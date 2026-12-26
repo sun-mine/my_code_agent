@@ -37,7 +37,10 @@ class Record:
         self.start = time.monotonic()
         self.data = dict(outcome="running", llm_calls=0, input_tokens=0, output_tokens=0,
                          cache_tokens=0, tool_errors=0, compactions=0, tool_calls=0,
-                         subagents=0, repeated_commands=0)
+                         subagents=0, repeated_commands=0, proposed=0, executed=0,
+                         resolved=0, denied=0, invalid=0, execution_errors=0,
+                         repeated_reads=0, offloaded=0, artifact_reads=0,
+                         tool_definition_estimate=0, request_estimate=0)
         self.commands = set()
 
     def usage(self, response):
@@ -68,7 +71,23 @@ class Record:
         if kind == "run_end":
             for key in ("outcome", "stop_reason", "rounds", "tool_calls", "repair_attempts"):
                 d[key] = event[key]
+        elif kind == "tool_proposed":
+            d["proposed"] += 1
+        elif kind == "tool_resolved":
+            d["resolved"] += 1
+            d["denied"] += int(event["status"] in {"denied", "revoked", "unavailable"})
+            d["invalid"] += int(event["status"] == "invalid")
+            d["offloaded"] += int(bool(event.get("artifact_id")))
+        elif kind == "tool_attempt_finished":
+            d["execution_errors"] += int(event["is_error"])
+        elif kind == "tool_decided":
+            d["repeated_reads"] += int(event.get("repeated_read", False))
+        elif kind == "context_built":
+            d["tool_definition_estimate"] += event["tool_tokens"]
+            d["request_estimate"] += event["estimated_tokens"]
         elif kind == "tool_start":
+            d["executed"] += 1
+            d["artifact_reads"] += int(event.get("name") == "read_artifact")
             d["tool_calls"] += 1
             d["subagents"] += int(event.get("name") == "task")
             if event.get("name") == "bash":

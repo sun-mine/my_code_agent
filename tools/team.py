@@ -1,3 +1,5 @@
+import json
+
 CATEGORY = "team"
 TEAM_TOOLS = [
     {"name": "spawn_teammate", "description": "Spawn autonomous teammate.",
@@ -18,7 +20,9 @@ TEAM_TOOLS = [
 
 def team_handlers_factory(team, bus, tmgr):
     return {
-        "spawn_teammate": lambda **kw: team.spawn(kw["name"], kw["role"], kw["prompt"]),
+        "spawn_teammate": lambda **kw: team.spawn(
+            kw["name"], kw["role"], kw["prompt"], kw.get("_executor"),
+            kw.get("_parent_call"), kw.get("_parent_step")),
         "list_teammates": lambda **kw: team.list_all(),
         "send_message": lambda **kw: bus.send("lead", kw["to"], kw["content"], kw.get("msg_type", "message")),
         "read_inbox": lambda **kw: json.dumps(bus.read_inbox("lead"), indent=2),

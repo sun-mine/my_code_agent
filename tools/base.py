@@ -1,4 +1,6 @@
 import os
+from contextvars import ContextVar
+from functools import wraps
 import fnmatch
 import json
 from pathlib import Path
@@ -10,10 +12,11 @@ from components.command_runner import (
 CATEGORY = "core"
 
 _workdir = Path.cwd()
+_bound_root = ContextVar("tool_root", default=None)
 
 
 def get_workdir() -> Path:
-    return _workdir
+    return _bound_root.get() or _workdir
 
 
 def set_workdir(path):
@@ -22,11 +25,13 @@ def set_workdir(path):
 
 
 def safe_path(p: str) -> Path:
-    path = (_workdir / p).resolve()
+    path = (get_workdir() / p).resolve()
     try:
-        path.relative_to(_workdir)
+        relative = path.relative_to(get_workdir())
     except ValueError:
         raise ValueError(f"Path escapes workspace: {p}")
+    if tuple(os.path.normcase(s) for s in relative.parts[:2]) == (".agent", "runtime"):
+        raise ValueError("Use read_artifact to access retained output")
     return path
 
 
@@ -42,7 +47,7 @@ def run_bash(
     try:
         return run_command(
             command,
-            cwd=_workdir,
+            cwd=get_workdir(),
             timeout=timeout,
             cancellation_token=cancellation_token,
         )
@@ -54,7 +59,8 @@ def run_read(path: str, limit: int = None) -> str:
         lines = safe_path(path).read_text().splitlines()
         if limit and limit < len(lines):
             lines = lines[:limit] + [f"... ({len(lines) - limit} more)"]
-        return "\n".join(lines)[:50000]
+        text = "\n".join(lines)
+        return ToolResult(text if _bound_root.get() else text[:50000])
     except Exception as e:
         return ToolResult(f"Error: {e}", is_error=True)
 
@@ -86,11 +92,11 @@ def run_edit(path: str, old_text: str, new_text: str) -> str:
 
 def run_list_files(path: str = ".", depth: int = 2) -> str:
     try:
-        target = safe_path(path) if path != "." else _workdir
+        target = safe_path(path) if path != "." else get_workdir()
         if not target.exists():
             return ToolResult(f"Error: path not found: {path}", is_error=True)
         lines = []
-        prefix_len = len(str(_workdir)) + 1
+        prefix_len = len(str(get_workdir())) + 1
         for root, dirs, files in os.walk(str(target)):
             rel = str(root)[prefix_len:] or "."
             level = rel.count(os.sep)
@@ -110,9 +116,9 @@ def run_list_files(path: str = ".", depth: int = 2) -> str:
 
 def run_glob(pattern: str, path: str = ".") -> str:
     try:
-        base = safe_path(path) if path != "." else _workdir
+        base = safe_path(path) if path != "." else get_workdir()
         matches = []
-        prefix_len = len(str(_workdir)) + 1
+        prefix_len = len(str(get_workdir())) + 1
         for root, dirs, files in os.walk(str(base)):
             dirs[:] = [d for d in dirs if not d.startswith(".")]
             for name in files:
@@ -126,10 +132,10 @@ def run_glob(pattern: str, path: str = ".") -> str:
 def run_grep(pattern: str, path: str = ".", glob: str = None) -> str:
     try:
         import re
-        base = safe_path(path) if path != "." else _workdir
+        base = safe_path(path) if path != "." else get_workdir()
         regex = re.compile(pattern)
         results = []
-        prefix_len = len(str(_workdir)) + 1
+        prefix_len = len(str(get_workdir())) + 1
         for root, dirs, files in os.walk(str(base)):
             dirs[:] = [d for d in dirs if not d.startswith(".")]
             for name in sorted(files):
@@ -138,6 +144,8 @@ def run_grep(pattern: str, path: str = ".", glob: str = None) -> str:
                 if glob and not fnmatch.fnmatch(name, glob):
                     continue
                 fpath = Path(root) / name
+                if not fpath.resolve().is_relative_to(get_workdir()):
+                    continue
                 if fpath.stat().st_size > 500 * 1024:
                     continue
                 try:
@@ -159,7 +167,7 @@ def run_grep(pattern: str, path: str = ".", glob: str = None) -> str:
 def run_lookup_symbol(symbol: str, path: str = ".") -> str:
     from components.code_lookup import lookup_symbol
     try:
-        return json.dumps(lookup_symbol(_workdir, symbol, path), ensure_ascii=False)
+        return json.dumps(lookup_symbol(get_workdir(), symbol, path), ensure_ascii=False)
     except (OSError, ValueError) as exc:
         return ToolResult(f"Error: {exc}", is_error=True)
 
@@ -201,4 +209,16 @@ def get_tools():
     return BASE_TOOLS
 
 def create_handlers(**ctx):
-    return dict(BASE_HANDLERS)
+    config = ctx.get("config")
+    root = Path(config.workdir if config else get_workdir()).resolve()
+
+    def bind(fn):
+        @wraps(fn)
+        def invoke(**kw):
+            token = _bound_root.set(root)
+            try:
+                return fn(**kw)
+            finally:
+                _bound_root.reset(token)
+        return invoke
+    return {name: bind(fn) for name, fn in BASE_HANDLERS.items()}

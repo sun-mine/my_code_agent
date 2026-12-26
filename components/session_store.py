@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import sqlite3
 import threading
 import time
 import uuid
@@ -67,6 +68,23 @@ class SessionStore:
                 data.setdefault("mode", "auto")
                 data.setdefault("title", "")
                 data.setdefault("event_seq", 0)
+                # A crashed run can leave the Web snapshot behind the committed journal.
+                if data.get("workdir") and self.directory == Path(data["workdir"]).resolve() / ".agent" / "sessions":
+                    from components.runtime_store import RuntimeStore, runtime_path, digest
+                    try:
+                        if (runtime_path(data["workdir"], sid) / "events.sqlite").is_file():
+                            journal = RuntimeStore(data["workdir"], sid)
+                            old = data["history"]
+                            cursor = data.get("journal_seq") or 0
+                            seq, restored = journal.restore(cursor, old if cursor else ())
+                            if len(restored) >= len(old) and digest(restored[:len(old)]) == digest(old):
+                                data.update(history=restored, message_count=len(restored), journal_seq=seq)
+                                owners = data.setdefault("history_run_ids", [])
+                                owners.extend([None] * (len(restored) - len(owners)))
+                                data["unconfirmed_operations"] = journal.pending()
+                    except (sqlite3.Error, OSError, KeyError, ValueError, TypeError) as exc:
+                        # Keep other sessions usable. RuntimeStore.sync rechecks before dispatch.
+                        data["recovery_error"] = type(exc).__name__
                 self._records[sid] = data
 
     @staticmethod

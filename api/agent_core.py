@@ -24,10 +24,12 @@ from components.skill_loader import SkillLoader
 from core.loop import AgentLoop
 from tools import (
     create_all_handlers, get_core_tools,
-    get_tools_by_categories, create_handlers_for_categories, get_all_categories,
+    get_tools_by_categories, get_all_categories,
 )
 from tools.base import set_workdir
-from core.subagent import run_subagent
+from core.subagent import delegate, TASK_TOOL
+from core.context_runtime import MemoryProvider
+from components.runtime_store import ARTIFACT_TOOL
 
 
 def _build_environment_context(workdir: str) -> str:
@@ -284,17 +286,17 @@ def init_agent(workdir: str = None, session_id: str = None):
         safety=api_server.safety_manager,
         compactor=None,
     )
-    handlers["task"] = lambda **kw: run_subagent(
-        api_server.agent_instance.client, cfg.model, kw["prompt"], kw.get("agent_type", "Explore"),
-        cancellation_token=kw.get("_cancel_token"),
-    )
+    handlers["task"] = delegate(client, model)
+    tools.extend([TASK_TOOL, ARTIFACT_TOOL])
+    tools = [t for t in tools if t["name"] in handlers or t["name"] in
+             {"choices", "load_tools", "read_artifact"}]
 
     github = None
     if cfg.github_mcp_token:
         try:
             github = GitHubMCP(cfg.github_mcp_token, timeout=cfg.github_mcp_timeout)
             remote_tools, remote_handlers = github.discover()
-            if {t["name"] for t in tools} & remote_handlers.keys():
+            if ({t["name"] for t in tools} | handlers.keys()) & remote_handlers.keys():
                 raise ValueError("GitHub MCP tool name collision")
             tools.extend(remote_tools)
             handlers.update(remote_handlers)
@@ -307,19 +309,7 @@ def init_agent(workdir: str = None, session_id: str = None):
     # tool_loader: called when agent invokes load_tools(categories)
     def _load_tool_categories(categories):
         new_tools = get_tools_by_categories(categories)
-        new_handlers = create_handlers_for_categories(
-            categories,
-            todo_manager=api_server.todo_manager,
-            skill_loader=skills,
-            task_manager=api_server.task_manager,
-            message_bus=bus,
-            team_manager=api_server.team_manager,
-            background=api_server.bg_manager,
-            config=cfg,
-            memory=api_server.memory_manager,
-            safety=api_server.safety_manager,
-            compactor=None,
-        )
+        new_handlers = {t["name"]: handlers[t["name"]] for t in new_tools if t["name"] in handlers}
         return new_tools, new_handlers
 
     system = _build_system_prompt(cfg, skills)
@@ -337,6 +327,12 @@ def init_agent(workdir: str = None, session_id: str = None):
         event_callback=callbacks._push_event,
         approval_callback=callbacks._approval_callback,
         tool_loader=_load_tool_categories,
+        workspace=cfg.workdir,
+        context_window=cfg.context_window,
+        read_workers=cfg.read_workers,
+        xml_tools=cfg.xml_tools,
+        auto_compaction=cfg.auto_compaction,
+        context_providers=(MemoryProvider(api_server.memory_manager),),
         limits=cfg.run_limits,
         verification_command=cfg.verification_command,
         context_tools=linked_requests if github else None,

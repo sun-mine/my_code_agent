@@ -216,15 +216,15 @@ def run_command(
         cancelled = token.is_cancelled
         token.unregister(process)
 
-    stdout = (stdout or "")[:output_limit]
-    stderr = (stderr or "")[:output_limit]
+    original = (stdout or "", stderr or "")
+    stdout, stderr = (v[:output_limit] for v in original)
     duration = round(time.monotonic() - started, 3)
     visible = (stdout + stderr).strip() or "(no output)"
     if cancelled and visible == "(no output)":
         visible = "Error: Command cancelled"
     elif timed_out and visible == "(no output)":
         visible = f"Error: Timeout ({timeout}s)"
-    return ToolResult(
+    result = ToolResult(
         visible,
         is_error=process.returncode != 0 or timed_out or cancelled,
         exit_code=process.returncode,
@@ -234,3 +234,6 @@ def run_command(
         cancelled=cancelled,
         duration=duration,
     )
+    if original != (stdout, stderr):
+        result.original_streams = original
+    return result

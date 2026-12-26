@@ -73,7 +73,11 @@ KIMI_API_KEY=填写你的Kimi开放平台密钥
 | --- | --- | --- |
 | `AGENT_WORKDIR` | 留空，使用启动目录 | 初始工作目录；网页仍可选择其他项目 |
 | `AGENT_MODE` | `auto` | Web 后端初始模式；会话/请求中的显式模式优先，CLI 不使用此审批流程 |
-| `TOKEN_THRESHOLD` | `100000` | 对话历史自动压缩阈值，应按所选模型的上下文容量调整 |
+| `TOKEN_THRESHOLD` | `100000` | 触发缩减的完整请求估算阈值，含工具定义和系统消息 |
+| `AGENT_CONTEXT_WINDOW` | `128000` | 单次请求窗口，含输出预留与 2% 余量，请按实际模型设置 |
+| `AGENT_AUTO_COMPACTION` | `1` | 设为 0 关闭自动模型摘要，仍保留预览、预算检查和手动压缩 |
+| `AGENT_READ_WORKERS` | `1` | 连续安全读取的并发上限，范围 1 到 8，设为 1 串行 |
+| `AGENT_XML_TOOLS` | `0` | 设为 1 解析纯工具标签回复，仅用于需要兼容的模型 |
 | `AGENT_MAX_ROUNDS` | `40` | 一次运行的模型轮数上限 |
 | `AGENT_MAX_TOOL_CALLS` | `100` | 一次运行的工具调用上限 |
 | `AGENT_MAX_SECONDS` | `600` | 一次运行的耗时预算，秒 |

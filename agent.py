@@ -1,16 +1,20 @@
 
 import json
-import time
 from anthropic import Anthropic
 from components.config import Config, load_environment
 
 load_environment()
 
+from components.runtime_store import RuntimeStore
 from components.compactor import auto_compact
 from core.bootstrap import create_agent
 
 
 def main():
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--resume", metavar="SESSION_ID")
+    args = parser.parse_args()
     cfg = Config()
     client = Anthropic(**cfg.client_kwargs())
     model = cfg.model
@@ -23,6 +27,13 @@ def main():
     print("记忆系统、安全机制已启用")
     print("输入 /help 查看命令")
     history = []
+    if args.resume:
+        from components.runtime_store import runtime_path
+        if not (runtime_path(cfg.workdir, args.resume) / "events.sqlite").is_file():
+            parser.error("Unknown session for this workspace")
+        agent.session_id = args.resume
+        _, history = RuntimeStore(cfg.workdir, args.resume).restore()
+    print(f"Session: {agent.session_id} (resume with --resume {agent.session_id})")
     while True:
         try:
             query = input("\033[36ms_full >> \033[0m")
@@ -30,13 +41,30 @@ def main():
             break
         if query.strip().lower() in ("q", "exit", ""):
             # 保存会话快照
-            session_id = f"session_{int(time.time())}"
+            session_id = agent.session_id
             memory.save_session_snapshot(session_id)
             print(f"会话已保存: {session_id}")
             break
+        if query.strip() == "/pending":
+            print(RuntimeStore(cfg.workdir, agent.session_id).pending())
+            continue
+        if query.startswith("/confirm "):
+            op = query.split(maxsplit=1)[-1].strip()
+            store = RuntimeStore(cfg.workdir, agent.session_id)
+            if op in store.pending():
+                store.finish("operator", op, "manually_verified")
+                print("已记录人工核实，未重新执行工具。")
+            else:
+                print("未找到待核实操作。")
+            continue
         if query.strip() == "/compact":
             if history:
-                history[:] = auto_compact(client, model, history)
+                store = RuntimeStore(cfg.workdir, agent.session_id)
+                current = store.view(history)
+                compacted = auto_compact(client, model, current,
+                                         token_budget=min(cfg.context_window, cfg.run_limits.max_tokens))
+                if compacted is not current:
+                    store.save_view("manual", history, compacted)
             continue
         if query.strip() == "/tasks":
             print(task_mgr.list_all())
@@ -66,6 +94,8 @@ def main():
         if query.strip() == "/help":
             print("""
 可用命令:
+  /pending      - 查看中断后待核实的操作 ID
+  /confirm ID   - 仅在人工核实文件或外部回执后解除该操作的重试限制
   /compact      - 压缩对话历史
   /tasks        - 查看任务列表
   /team         - 查看团队成员

@@ -5,6 +5,8 @@ from anthropic import Anthropic
 from components.message_bus import MessageBus
 from components.task_manager import TaskManager
 from components.config import Config
+from core.tool_runtime import ToolStep
+from components.compactor import microcompact
 
 class TeammateManager:
     def __init__(self, bus: MessageBus, task_mgr: TaskManager, client: Anthropic, model: str, config: Config):
@@ -35,7 +37,9 @@ class TeammateManager:
                 return m
         return None
 
-    def spawn(self, name: str, role: str, prompt: str) -> str:
+    def spawn(self, name: str, role: str, prompt: str, executor=None, parent_call=None, parent_step=None) -> str:
+        if not executor or not parent_step:
+            return "Error: missing delegation scope"
         member = self._find_member(name)
         if member and member["status"] not in ("idle", "shutdown"):
             return f"Error: '{name}' is currently {member['status']}"
@@ -46,28 +50,27 @@ class TeammateManager:
             member = {"name": name, "role": role, "status": "working"}
             self.team_config["members"].append(member)
         self._save_config()
-        t = threading.Thread(target=self._loop, args=(name, role, prompt), daemon=True)
+        t = threading.Thread(target=self._loop, args=(name, role, prompt, executor, parent_call, parent_step), daemon=True)
         self.threads[name] = t
         t.start()
         return f"Spawned '{name}' (role: {role})"
 
-    def _loop(self, name: str, role: str, prompt: str):
-        from tools.base import BASE_HANDLERS
+    def _loop(self, name, role, prompt, executor, parent_call, parent_step):
         team_name = self.team_config["team_name"]
         sys = f"You are '{name}', role: {role}, team: {team_name}. Use tools to complete tasks. Use idle when done."
         msgs = [{"role": "user", "content": prompt}]
-        tools = [
-            {"name": "bash", "description": "Run command.", "input_schema": {"type": "object", "properties": {"command": {"type": "string"}}, "required": ["command"]}},
-            {"name": "read_file", "description": "Read file.", "input_schema": {"type": "object", "properties": {"path": {"type": "string"}}, "required": ["path"]}},
-            {"name": "write_file", "description": "Write file.", "input_schema": {"type": "object", "properties": {"path": {"type": "string"}, "content": {"type": "string"}}, "required": ["path", "content"]}},
-            {"name": "edit_file", "description": "Edit file.", "input_schema": {"type": "object", "properties": {"path": {"type": "string"}, "old_text": {"type": "string"}, "new_text": {"type": "string"}}, "required": ["path", "old_text", "new_text"]}},
-            {"name": "send_message", "description": "Send message.", "input_schema": {"type": "object", "properties": {"to": {"type": "string"}, "content": {"type": "string"}}, "required": ["to", "content"]}},
-            {"name": "idle", "description": "Signal no more work.", "input_schema": {"type": "object", "properties": {}}},
-            {"name": "claim_task", "description": "Claim task.", "input_schema": {"type": "object", "properties": {"task_id": {"type": "integer"}}, "required": ["task_id"]}},
-        ]
-        while True:
-            # 工作阶段
+        allowed = {"bash", "read_file", "write_file", "edit_file", "send_message",
+                   "idle", "claim_task", "read_artifact"}
+        tools = [t for t in parent_step.tools if t["name"] in allowed]
+        handlers = dict(parent_step.bindings)
+        handlers.update(idle=lambda **_: "Entering idle.",
+                        send_message=lambda **kw: self.bus.send(name, kw["to"], kw["content"]),
+                        claim_task=lambda **kw: self.task_mgr.claim(kw["task_id"], name))
+        while not executor.cancelled() and not executor.exhausted:
             for _ in range(50):
+                if executor.cancelled() or executor.exhausted:
+                    self._set_status(name, "shutdown")
+                    return
                 inbox = self.bus.read_inbox(name)
                 for msg in inbox:
                     if msg.get("type") == "shutdown_request":
@@ -75,7 +78,19 @@ class TeammateManager:
                         return
                     msgs.append({"role": "user", "content": json.dumps(msg)})
                 try:
-                    resp = self.client.messages.create(model=self.model, system=sys, messages=msgs, tools=tools, max_tokens=8000)
+                    active = [t for t in tools if parent_step.active(t["name"])]
+                    step = ToolStep(active, handlers, current=lambda: (
+                        [t for t in active if parent_step.active(t["name"])], handlers))
+                    request = dict(model=self.model, system=sys, messages=microcompact(msgs), tools=step.tools)
+                    budget = executor.request_budget(request)
+                    if budget <= 0:
+                        self._set_status(name, "shutdown")
+                        return
+                    resp = self.client.messages.create(**request, max_tokens=budget)
+                    if executor.cancelled():
+                        self._set_status(name, "shutdown")
+                        return
+                    executor.on_usage(getattr(resp, "usage", None), "team")
                 except Exception:
                     self._set_status(name, "idle")
                     return
@@ -86,17 +101,11 @@ class TeammateManager:
                 idle_now = False
                 for blk in resp.content:
                     if blk.type == "tool_use":
-                        if blk.name == "idle":
+                        out = executor.execute(step, blk, "team", name, parent_call)
+                        if blk.name == "idle" and not out.is_error:
                             idle_now = True
-                            out = "Entering idle."
-                        elif blk.name == "send_message":
-                            out = self.bus.send(name, blk.input["to"], blk.input["content"])
-                        elif blk.name == "claim_task":
-                            out = self.task_mgr.claim(blk.input["task_id"], name)
-                        else:
-                            h = BASE_HANDLERS.get(blk.name, lambda **kw: "Unknown")
-                            out = h(**blk.input)
-                        results.append({"type": "tool_result", "tool_use_id": blk.id, "content": str(out)})
+                        results.append({"type": "tool_result", "tool_use_id": blk.id,
+                                        "content": out.model_content(), "is_error": out.is_error})
                 msgs.append({"role": "user", "content": results})
                 if idle_now:
                     break
@@ -105,6 +114,9 @@ class TeammateManager:
             resume = False
             for _ in range(self.idle_timeout // max(1, self.poll_interval)):
                 time.sleep(self.poll_interval)
+                if executor.cancelled():
+                    self._set_status(name, "shutdown")
+                    return
                 inbox = self.bus.read_inbox(name)
                 if inbox:
                     for msg in inbox:
@@ -114,21 +126,11 @@ class TeammateManager:
                         msgs.append({"role": "user", "content": json.dumps(msg)})
                     resume = True
                     break
-                unclaimed = self.task_mgr.scan_unclaimed()
-                if unclaimed:
-                    task = unclaimed[0]
-                    self.task_mgr.claim(task["id"], name)
-                    if len(msgs) <= 3:
-                        msgs.insert(0, {"role": "user", "content": f"<identity>You are '{name}', role: {role}, team: {team_name}.</identity>"})
-                        msgs.insert(1, {"role": "assistant", "content": f"I am {name}. Continuing."})
-                    msgs.append({"role": "user", "content": f"<auto-claimed>Task #{task['id']}: {task['subject']}"})
-                    msgs.append({"role": "assistant", "content": f"Claimed #{task['id']}."})
-                    resume = True
-                    break
             if not resume:
                 self._set_status(name, "shutdown")
                 return
             self._set_status(name, "working")
+        self._set_status(name, "shutdown")
 
     def _set_status(self, name: str, status: str):
         m = self._find_member(name)

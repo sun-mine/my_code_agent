@@ -51,6 +51,11 @@ def get_status():
         "user_context_tokens": user_context_tokens,
     }
 
+    plan = getattr(api_server.agent_instance, "last_context", None)
+    if plan and plan["session_id"] == api_server._active_session_id:
+        total, threshold = plan["estimated_tokens"], plan["window_limit"]
+        token_breakdown.update(plan, threshold=threshold, usage_percent=min(round(total*100/threshold), 100))
+
     token_usage = {
         "estimated_tokens": total,
         "threshold": threshold,

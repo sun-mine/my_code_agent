@@ -149,6 +149,8 @@ def _finish_run(context):
     terminal_raw["outcome"] = report["outcome"]
     terminal = _owned_terminal_event(context, terminal_raw, terminal_seq)
     _with_delivery_report(record, report)
+    if getattr(context.agent, "journal_seq", None):
+        record["journal_seq"] = context.agent.journal_seq
     record.update({
         "history": context.history,
         "history_run_ids": _history_run_ids(context),
@@ -232,6 +234,8 @@ def _finish_run(context):
 def _execute_run(context, plan_mode: bool):
     try:
         options = {"run_id": context.run_id, "plan_mode": plan_mode}
+        if getattr(context.agent, "workspace", None):
+            options["session_id"] = context.session_id
         if not context.prefetch_context and getattr(context.agent, "context_tools", None):
             options["load_context"] = False
         context.agent.run(context.history, **options)

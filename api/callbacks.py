@@ -5,11 +5,10 @@ import time
 
 import api_server
 from components.session_store import to_jsonable
+from core.tool_runtime import READ_ONLY, LOCAL
 
 # 工具危险级别
-_SAFE_TOOLS = {"read_file", "list_files", "glob", "grep", "TodoWrite", "memory_recall", "memory_store"}
-_WRITE_TOOLS = {"write_file", "edit_file", "task", "safety_checkpoint"}
-_COMMAND_TOOLS = {"bash", "background_run"}
+_COMMAND_TOOLS = {"bash", "background_run", "worktree_run"}
 
 # 高危命令模式（即使在 auto 模式下也需要审批）
 _DANGEROUS_PATTERNS = [
@@ -27,16 +26,16 @@ _DANGEROUS_PATTERNS = [
 
 def _is_dangerous_command(cmd: str) -> bool:
     """检查 bash 命令是否包含高危操作"""
-    cmd_lower = cmd.lower()
+    cmd_lower = cmd
     for pattern in _DANGEROUS_PATTERNS:
-        if re.search(pattern, cmd_lower):
+        if re.search(pattern, cmd_lower, re.I):
             return True
     return False
 
 
 def _should_approve(tool_name: str, tool_input: dict = None, mode: str = None) -> bool:
     """根据当前模式和工具类型判断是否需要审批"""
-    if tool_name in _SAFE_TOOLS:
+    if tool_name in READ_ONLY or tool_name in LOCAL:
         return False  # 安全工具永远不需要审批
 
     # bash / background_run 检查是否存在危险命令
@@ -53,7 +52,7 @@ def _should_approve(tool_name: str, tool_input: dict = None, mode: str = None) -
 
     # Manual 模式：写操作和命令都需要审批
     if selected_mode == "manual":
-        return tool_name in _WRITE_TOOLS or tool_name in _COMMAND_TOOLS
+        return True
 
     return False
 

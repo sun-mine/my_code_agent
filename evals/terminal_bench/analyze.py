@@ -36,7 +36,9 @@ def trial(path):
             "input_tokens": agent.get("n_input_tokens"), "output_tokens": agent.get("n_output_tokens"),
             **{k: metrics.get(k) for k in ("profile", "model", "seconds", "outcome", "stop_reason",
                "rounds", "llm_calls", "tool_calls", "tool_errors", "subagents",
-               "compactions", "repeated_commands", "repair_attempts")},
+               "compactions", "repeated_commands", "repair_attempts", "proposed", "executed",
+               "resolved", "denied", "invalid", "execution_errors", "offloaded", "artifact_reads",
+               "repeated_reads", "tool_definition_estimate", "request_estimate")},
             **{key: custom.get(key) for key in (
                 "category", "split", "checks_passed", "checks_total", "check_log_instrumented",
                 "check_log_error", "check_log_error_then_ok")}}

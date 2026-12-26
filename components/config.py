@@ -52,6 +52,10 @@ class Config:
 
         # 运行预算与可选集成。
         self.token_threshold = int(env("TOKEN_THRESHOLD", 100000))
+        self.context_window = int(env("AGENT_CONTEXT_WINDOW", 128000))
+        self.read_workers = int(env("AGENT_READ_WORKERS", 1))
+        self.xml_tools = env("AGENT_XML_TOOLS", "0") == "1"
+        self.auto_compaction = env("AGENT_AUTO_COMPACTION", "1") != "0"
         self.verification_command = env("AGENT_VERIFY_COMMAND") or None
         self.run_limits = RunLimits(
             max_rounds=int(env("AGENT_MAX_ROUNDS", 40)),

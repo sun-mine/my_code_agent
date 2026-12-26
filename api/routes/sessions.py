@@ -11,6 +11,7 @@ from api.session_helpers import (
     _store_for_workdir, _store_key,
 )
 from components.session_store import SessionStore, to_jsonable
+from components.runtime_store import discard_session
 
 sessions_bp = Blueprint("sessions", __name__)
 
@@ -40,6 +41,9 @@ def clear_history():
         if record is None:
             return _err("session not found", 404)
         try:
+            discard_session(record["workdir"], sid)
+            record.pop("journal_seq", None)
+            record.pop("unconfirmed_operations", None)
             record["history"] = []
             record["history_run_ids"] = []
             record["delivery_reports"] = []
@@ -169,6 +173,7 @@ def delete_session(sid):
         if record is None:
             return _err("session not found", 404)
         try:
+            discard_session(record["workdir"], sid)
             store.delete(sid)
             if api_server._active_session_id == sid and api_server._active_store_key == _store_key(record["workdir"]):
                 replacement = store.create(

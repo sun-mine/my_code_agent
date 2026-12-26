@@ -16,7 +16,7 @@ def stage(dest, root=PROJECT_ROOT):
     files = [Path(p) for p in ("agent_cli.py", "evals/__init__.py",
              "evals/terminal_bench/__init__.py", "evals/terminal_bench/metrics.py")]
     for folder in ("core", "components", "tools"):
-        files.extend(p.relative_to(root) for p in (root / folder).glob("*.py"))
+        files.extend(p.relative_to(root) for p in (root / folder).rglob("*.py"))
     for relative in files:
         source = root / relative
         if source.resolve() != source or not source.is_file():
@@ -37,6 +37,10 @@ def agent_env(model):
             f"{prefix}_BASE_URL": url, f"{prefix}_API_KEY": cfg.api_key,
             f"{prefix}_AUTH_MODE": cfg.auth_mode,
             "AGENT_MAX_TOKENS": str(cfg.run_limits.max_tokens),
+            "AGENT_CONTEXT_WINDOW": str(cfg.context_window),
+            "AGENT_READ_WORKERS": str(cfg.read_workers),
+            "AGENT_XML_TOOLS": str(int(cfg.xml_tools)),
+            "AGENT_AUTO_COMPACTION": str(int(cfg.auto_compaction)),
             "TOKEN_THRESHOLD": str(cfg.token_threshold)}
 
 
@@ -62,7 +66,7 @@ class MyCodeAgent(BaseInstalledAgent):
         check = await environment.exec(command=(
             f"python3 -I -c 'import sys; assert sys.version_info >= (3, 10)' && "
             f"python3 -I -m venv {HOME}/venv"), user="root")
-        deps = "anthropic==1.11.0 python-dotenv==1.2.3"
+        deps = "anthropic==1.11.0 python-dotenv==1.2.3 jsonschema==4.26.0"
         if check.return_code == 0:
             install = f"{HOME}/venv/bin/python -I -m pip install --disable-pip-version-check {deps}"
         else:
