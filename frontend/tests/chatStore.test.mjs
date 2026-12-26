@@ -493,3 +493,23 @@ test('delivery reports keep only the five newest runs', () => {
     ['run-2', 'run-3', 'run-4', 'run-5', 'run-6'],
   )
 })
+
+test('restore the saved approval and ignore older plan events across sessions', () => {
+  const store = new ChatStore()
+  const plan = { plan_id: 'p', revision: 2, plan_hash: 'hash2', status: 'pending', content: '第二版', nodes: [] }
+  store.activateSession('A')
+  store.hydrateSession('A', [], { running: false, event_seq: 2, plan })
+  assert.equal(store.getSnapshot().planProposal.content, '第二版')
+  store.activateSession('B')
+  assert.equal(store.getSnapshot().plan, null)
+  store.handleEvent(event('A', 'run_start', 3, { run_id: 'approve' }))
+  store.handleEvent(event('A', 'plan_resumed', 4, { run_id: 'approve', plan: { ...plan, status: 'running' } }))
+  store.handleEvent(event('A', 'plan_proposed', 5, { run_id: 'approve', plan: { ...plan, revision: 1 } }))
+  assert.equal(store.getSnapshot().plan, null)
+  store.activateSession('A')
+  assert.equal(store.getSnapshot().plan.status, 'running')
+  assert.equal(store.getSnapshot().planProposal, null)
+  store.handleEvent(event('A', 'plan_finished', 6, { run_id: 'approve', plan: { ...plan, status: 'completed' } }))
+  store.handleEvent(event('A', 'run_end', 7, { run_id: 'approve' }))
+  assert.equal(store.getSnapshot().plan.status, 'completed')
+})

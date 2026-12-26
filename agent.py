@@ -45,6 +45,20 @@ def main():
             memory.save_session_snapshot(session_id)
             print(f"会话已保存: {session_id}")
             break
+        resume_plan = None
+        if query.strip() in {"/plan", "/resume-plan"}:
+            from core.planning import public
+            resume_plan = RuntimeStore(cfg.workdir, agent.session_id).latest_plan()
+            if not resume_plan:
+                print("当前会话没有可查看的计划。")
+                continue
+            plan = public(resume_plan)
+            print(plan["content"])
+            print("已验收步骤", "、".join(resume_plan["done"]) or "无", plan["reason"])
+            if query.strip() == "/plan" or plan["status"] == "completed":
+                continue
+            if input("批准并继续执行上面这版计划？输入 y 确认 ").strip().lower() != "y":
+                continue
         if query.strip() == "/pending":
             print(RuntimeStore(cfg.workdir, agent.session_id).pending())
             continue
@@ -94,6 +108,8 @@ def main():
         if query.strip() == "/help":
             print("""
 可用命令:
+  /plan         - 查看当前计划、验收条件与进度
+  /resume-plan  - 确认当前版本并继续执行
   /pending      - 查看中断后待核实的操作 ID
   /confirm ID   - 仅在人工核实文件或外部回执后解除该操作的重试限制
   /compact      - 压缩对话历史
@@ -111,7 +127,7 @@ def main():
         history.append({"role": "user", "content": query})
         
         try:
-            agent.run(history)
+            agent.run(history, resume_plan=resume_plan)
         except Exception as e:
             # 使用错误恢复系统处理未捕获的错误
             error_info = error_recovery.handle_error(e, {"operation": "agent_run"})

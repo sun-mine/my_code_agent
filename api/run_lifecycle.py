@@ -238,8 +238,10 @@ def _execute_run(context, plan_mode: bool):
             options["session_id"] = context.session_id
         if not context.prefetch_context and getattr(context.agent, "context_tools", None):
             options["load_context"] = False
+        if context.resume_plan:
+            options["resume_plan"] = context.resume_plan
         context.agent.run(context.history, **options)
-        run_review(context, plan_mode)
+        run_review(context, plan_mode or getattr(context.agent, "readonly_run", False))
     except Exception as exc:
         api_server.app.logger.exception("Agent run failed")
         callbacks._push_run_event(context, {
@@ -259,6 +261,7 @@ def _start_run(
     title_message: str = "",
     request_id: str = None,
     prefetch_context: bool = True,
+    plan_ref=None,
 ):
     """Atomically admit one run and bind every mutable dependency to it."""
     selected_mode = mode if mode in {"plan", "auto", "manual"} else "auto"
@@ -267,7 +270,7 @@ def _start_run(
     ):
         return None, "request_id requires an explicit session_id and 1-128 characters", 400
     fingerprint = hashlib.sha256(json.dumps(
-        [content, selected_mode, plan_mode], sort_keys=True, ensure_ascii=False,
+        [content, selected_mode, plan_mode] + ([plan_ref] if plan_ref else []), sort_keys=True, ensure_ascii=False,
     ).encode()).hexdigest() if request_id else None
     with api_server._lock:
         record, store = _resolve_session(session_id or api_server._active_session_id)
@@ -285,6 +288,19 @@ def _start_run(
         if is_review_resuming():
             return None, "正在恢复审查，请等待查询结束后启动新任务。", 409
         workdir = record.get("workdir") or (api_server.agent_config or {}).get("workdir", "")
+
+        resume_plan = None
+        if plan_ref:
+            from api.session_helpers import saved_plan
+            from core.planning import plan_hash
+            resume_plan = saved_plan(record)
+            if (not resume_plan or resume_plan["status"] not in {"pending", "blocked", "running"}
+                    or resume_plan["plan_id"] != plan_ref["plan_id"]
+                    or resume_plan["revision"] != plan_ref["revision"]
+                    or plan_hash(resume_plan) != plan_ref["plan_hash"]):
+                return None, "计划已失效或版本不一致，请刷新后核对最新计划", 409
+            if record.get("mode") == "manual":
+                selected_mode = "manual"
 
         current_workdir = (api_server.agent_config or {}).get("workdir", "")
         previous_selection = (
@@ -335,6 +351,7 @@ def _start_run(
             history_owners=[*history_owners, (user_message, run_id)],
             run_reporter=RunReportRecorder(workdir, run_id, sid),
             prefetch_context=prefetch_context,
+            resume_plan=resume_plan,
             review_config={
                 "url": getattr(api_server._cfg, "a2a_review_url", ""),
                 "timeout": getattr(api_server._cfg, "a2a_review_timeout", "120"),
@@ -349,6 +366,7 @@ def _start_run(
                     request_id: {"run_id": run_id, "fingerprint": fingerprint},
                 }
             record.update({
+                "plan_origin": resume_plan["origin_run"] if resume_plan else run_id,
                 "history": history,
                 "history_run_ids": [
                     *[owner for _message, owner in history_owners],

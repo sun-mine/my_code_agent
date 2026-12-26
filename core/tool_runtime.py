@@ -21,8 +21,8 @@ READ_ONLY = PARALLEL_READS | {"memory_recall", "memory_search", "memory_query_ex
     "safety_list_checkpoints", "safety_assess_risk", "safety_audit_log", "safety_history",
     "safety_stats", "worktree_list", "worktree_status", "worktree_events", "list_teammates",
     "check_background", "load_skill"}
-LOCAL = {"load_tools", "choices", "TodoWrite", "compress", "idle"}
-PLANNING = PARALLEL_READS | {"TodoWrite", "load_tools", "choices", "memory_recall", "memory_search"}
+LOCAL = {"submit_plan", "load_tools", "choices", "TodoWrite", "compress", "idle"}
+PLANNING = PARALLEL_READS | {"submit_plan", "TodoWrite", "load_tools", "choices", "memory_recall", "memory_search"}
 
 
 @lru_cache(maxsize=256)
@@ -129,12 +129,12 @@ class ToolExecutor:
     def cancelled(self):
         return self.closed or self.token.is_cancelled or time.monotonic() >= self.deadline
 
-    def execute(self, step, block, source="agent", agent_id="lead", parent=None):
+    def execute(self, step, block, source="agent", agent_id="lead", parent=None, trace=None, precondition=None, reject=None):
         name = block.name
         call_id = uuid.uuid4().hex
         fields = dict(run_id=self.run, agent_id=agent_id, step_id=step.id, batch_id=step.id,
                       call_id=call_id, parent_call_id=parent, tool_use_id=block.id,
-                      name=name, purpose=source)
+                      name=name, purpose=source, **(trace or {}))
 
         decided = False
 
@@ -156,8 +156,10 @@ class ToolExecutor:
                 self.calls += 1
                 self._seen.add(key)
                 result = None
+        if result is None and reject:
+            result = failed("invalid", reject)
         if result is None:
-            result = self._invoke(step, block, call_id, event, fields)
+            result = self._invoke(step, block, call_id, event, fields, precondition)
         status = getattr(result, "status", None)
         if status is None:
             status = ("cancelled" if getattr(result, "cancelled", False) else
@@ -172,7 +174,7 @@ class ToolExecutor:
         event("tool_resolved", status=status, artifact_id=getattr(result, "artifact_id", None))
         return result
 
-    def _invoke(self, step, block, op, event, fields):
+    def _invoke(self, step, block, op, event, fields, precondition):
         name = block.name
         args = deepcopy(block.input)
         if not step.active(name):
@@ -196,6 +198,8 @@ class ToolExecutor:
             return failed("revoked", "Binding or input changed while waiting")
         if self.cancelled() or (self.remaining and self.remaining() <= 0):
             return ToolResult("Error: Cancelled", is_error=True, cancelled=True)
+        if precondition and not precondition():
+            return failed("revoked", "Input version changed while waiting")
         signature = digest([name, args])
         with self._lock:
             repeated = signature in self._reads
@@ -215,6 +219,8 @@ class ToolExecutor:
             if name in {"bash", "background_run"} and (extras or "timeout" in parameters):
                 args["timeout"] = max(.01, min(float(args.get("timeout", 120)), self.deadline-start))
             internal = {"_cancel_token": self.token, "_run_id": self.run}
+            if name == "write_file" and fields["purpose"] == "plan":
+                internal["_exact_text"] = True
             if name in {"task", "spawn_teammate"}:
                 internal.update(_executor=self, _parent_call=op, _parent_step=step)
             args.update({k: v for k, v in internal.items() if extras or k in parameters})

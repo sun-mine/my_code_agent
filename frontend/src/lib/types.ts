@@ -47,7 +47,24 @@ export interface SessionInfo {
   running?: boolean
 }
 
+export interface TaskPlan {
+  plan_id: string
+  revision: number
+  plan_hash: string
+  status: 'pending' | 'running' | 'blocked' | 'completed'
+  reason: string
+  content: string
+  nodes: Array<{
+    id: string
+    goal: string
+    status: 'waiting' | 'running' | 'passed'
+    evidence: string
+    attempt: number
+  }>
+}
+
 export interface SessionSnapshot {
+  plan?: TaskPlan | null
   session_id: string
   history: Array<{ role: string; content: unknown }>
   history_run_ids?: Array<string | null>
@@ -200,7 +217,9 @@ export type AgentEventType =
   | 'chunk'
   | 'tool_start' | 'tool_result'
   | 'tool_approval_request'
-  | 'plan_proposed'
+  | 'plan_proposed' | 'plan_created' | 'plan_resumed' | 'task_routed'
+  | 'node_started' | 'node_verified' | 'node_invalidated'
+  | 'plan_checked' | 'plan_revised' | 'plan_finished' | 'plan_paused'
   | 'options_presented'
   | 'usage'
   | 'thinking'
@@ -209,6 +228,7 @@ export type AgentEventType =
   | 'error'
 
 export interface AgentEvent {
+  plan?: TaskPlan
   type: AgentEventType
   session_id?: string
   event_seq?: number

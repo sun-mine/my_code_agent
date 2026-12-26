@@ -115,7 +115,7 @@ def report(job):
             cells = [category, *[str(counts[k]) for k in ("trials", "pass", "fail", "error", "unscored")]]
             md.append("| " + " | ".join(escape(c).replace("|", "&#124;") for c in cells) + " |")
             html.append("<tr>" + "".join(f"<td>{escape(c)}</td>" for c in cells) + "</tr>")
-    (job / "report.md").write_text("\n".join(md) + "\n")
+    (job / "终端编程任务评测报告.md").write_text("\n".join(md) + "\n", encoding="utf-8")
     (job / "report.html").write_text("\n".join(html) + "</table>")
     failure_log = write_failure_log(job, trials)
     print(stats, job / "report.html", failure_log, sep="\n")

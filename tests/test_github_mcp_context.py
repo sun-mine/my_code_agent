@@ -363,10 +363,10 @@ def test_plan_execute_disables_context_prefetch(monkeypatch):
     })
 
     assert response_.status_code == 200
-    assert response_.get_json()["data"]["status"] == "executing"
+    assert response_.get_json()["data"]["status"] == "draft"
     assert len(captured) == 1
     args, kwargs = captured[0]
     assert args[0] == "session-1"
-    assert "<plan-execute>" in args[1]
-    assert args[2:] == ("auto",)
-    assert kwargs == {"plan_mode": False, "prefetch_context": False}
+    assert "只生成计划" in args[1]
+    assert args[2:] == ("plan",)
+    assert kwargs == {"plan_mode": True, "prefetch_context": False}

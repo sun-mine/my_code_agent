@@ -7,9 +7,11 @@ import uuid
 from typing import List, Dict, Any, Callable, Optional
 from anthropic import Anthropic
 from anthropic.types import TextBlock, ToolUseBlock
-from components.compactor import auto_compact
+from components.compactor import auto_compact, estimate_tokens
 from components.runtime_store import RuntimeStore, ARTIFACT_TOOL, digest
 from core.context_runtime import ContextBuilder
+from core import planning
+from core.orchestrator import Orchestrator, Requests
 from core.tool_runtime import ToolStep, ToolExecutor, ordered_batch, PLANNING, failed
 from components.background_manager import BackgroundManager
 from components.command_runner import CancellationToken, ToolResult
@@ -211,10 +213,19 @@ class AgentLoop:
         xml_tools=False,
         auto_compaction=True,
         context_providers=(),
+        adaptive_planning=False,
+        plan_workers=2, max_replans=2, parallel_writes=False,
     ):
         self.client = client
         self.model = model
         self.system = system
+        self.adaptive_planning = bool(adaptive_planning and workspace)
+        self.plan_workers = max(1, min(8, plan_workers))
+        self.max_replans = max_replans
+        self.parallel_writes = parallel_writes
+        if self.adaptive_planning:
+            tools = [*tools, planning.SUBMIT]
+            tool_handlers = dict(tool_handlers)
         self.tools = tools
         self.tool_handlers = tool_handlers
         self.bg = bg
@@ -419,7 +430,7 @@ class AgentLoop:
         return self._current_run_id
 
     def run(self, messages: list, run_id: Optional[str] = None, plan_mode: bool = False,
-            load_context: bool = True, session_id=None) -> str:
+            load_context: bool = True, session_id=None, resume_plan=None) -> str:
         """
         运行主循环。
         run_id: 本次运行的唯一标识，用于前端跟踪与中断控制；若不传则自动生成。
@@ -442,13 +453,43 @@ class AgentLoop:
         plan_text = ""        # Accumulate all assistant text in plan mode
         plan_todo_used = False  # Only fire plan_proposed after TodoWrite was used
         request_system = self.system + "\n\n" + response_language_instructions(messages)
+        content = messages[-1].get("content", "") if messages else ""
+        goal = content if isinstance(content, str) else "\n".join(
+            item["text"] for item in content if isinstance(item, dict) and item.get("type") == "text")
+        preview, readonly, required = planning.intent(goal) if self.adaptive_planning else (False, False, False)
+        plan_mode = plan_mode or preview
+        require_plan = self.adaptive_planning and (required or plan_mode)
+        self.readonly_run = (resume_plan or {}).get("readonly", readonly)
+        self.current_plan = None
+        proposed = []
+        if self.adaptive_planning:
+            request_system += planning.PROMPT
+            if not self.verification_command or readonly:
+                request_system += "\nNo verification command configured. Do not request checks of kind test."
+            if require_plan:
+                request_system += "\nSubmit a structured plan with submit_plan before executing. Do not use TodoWrite."
+            if readonly:
+                request_system += "\nRead only. No writes, including delegated edits."
+
+            def submit(nodes, **_):
+                try:
+                    planning.validate({"nodes": nodes}, self.workspace, readonly=readonly,
+                                      command=self.verification_command)
+                except ValueError as exc:
+                    return failed("invalid", str(exc))
+                proposed.append(planning.create(goal, nodes, readonly, self.verification_command, plan_mode))
+                return "Plan registered for independent verification."
+            self.tool_handlers["submit_plan"] = submit
         language_reminder = response_language_reminder(messages)
         language = request_language(messages)
         continuation_attempts = 0
         pending_continuation = None
-        rounds = tool_calls = tokens_used = repair_attempts = 0
+        prior = (resume_plan or {}).get("costs", {})
+        rounds, tokens_used = prior.get("rounds", 0), prior.get("tokens", 0)
+        tool_calls = repair_attempts = 0
         outcome, stop_reason = "completed", "end_turn"
-        deadline = time.monotonic() + self.limits.max_seconds
+        started = time.monotonic()
+        deadline = started + max(0, self.limits.max_seconds - prior.get("seconds", 0))
         self._run_deadline = deadline
         run_token = self._cancel_token
 
@@ -459,7 +500,7 @@ class AgentLoop:
                 self._budget_reason = "max_seconds"
             run_token.cancel()
 
-        timer = threading.Timer(self.limits.max_seconds, expire)
+        timer = threading.Timer(max(0, deadline - started), expire)
         timer.daemon = True
         timer.start()
 
@@ -486,7 +527,7 @@ class AgentLoop:
             if source == "model" and self.last_context:
                 self.last_context.update(actual_input_tokens=input_tokens, actual_output_tokens=output_tokens)
             self._emit({
-                "type": "usage", "source": source, "input_tokens": input_tokens, "output_tokens": output_tokens,
+                "type": "usage", "estimated": getattr(usage, "estimated", False) is True, "source": source, "input_tokens": input_tokens, "output_tokens": output_tokens,
                 "run_id": self._current_run_id, "ts": time.time(),
             })
             if tokens_used >= self.limits.max_tokens:
@@ -506,6 +547,58 @@ class AgentLoop:
             self._check_interrupt()
             return applied
 
+        def run_graph(state, resuming):
+            nonlocal rounds, repair_attempts
+            if not self.adaptive_planning:
+                raise ValueError("当前入口不允许执行任务计划")
+            if resuming:
+                if not store or store.latest_plan() != state:
+                    raise ValueError("本会话的计划已更新，请重新核对")
+                if state["status"] not in {"pending", "blocked", "running"}:
+                    raise ValueError("计划已结束")
+                if state["command"] != (None if state["readonly"] else self.verification_command):
+                    raise ValueError("验收命令已变化，请重新规划")
+                planning.validate({"nodes": state["nodes"]}, self.workspace,
+                                  readonly=state["readonly"], command=state["command"])
+                state["status"] = "running"
+                state["running"] = []
+            state.setdefault("origin_run", run_id)
+            self.current_plan = state
+            scope = self._step(self.planning_tools if state["readonly"] else None)
+            self._step_id = scope.id
+            requests = Requests(self.client, self.model, self.executor, self.limits.max_rounds - rounds)
+            graph = Orchestrator(state, self.workspace, scope, self.executor, requests,
+                workers=self.plan_workers, parallel_writes=self.parallel_writes,
+                max_repairs=self.limits.max_repair_attempts, max_replans=self.max_replans,
+                costs=lambda: dict(rounds=rounds + requests.used, tokens=tokens_used, calls=self.executor.calls,
+                                   seconds=prior.get("seconds", 0) + time.monotonic() - started))
+            graph.record("plan_resumed" if resuming else "plan_created")
+            try:
+                if state["status"] == "running":
+                    self._state = "executing_tool"
+                    graph.run()
+                self._check_interrupt()
+            finally:
+                rounds += requests.used
+                repair_attempts = state["repairs"]
+            view = planning.public(state)
+            if state["status"] == "pending":
+                self._emit({"type": "plan_proposed", "content": view["content"], "plan": view})
+                text = view["content"]
+                status, reason = "incomplete", "awaiting_plan_approval"
+            elif state["status"] == "completed":
+                text = state["reason"]
+                status, reason = "completed", "plan_verified"
+            else:
+                pending = [n["node_id"] for n in state["nodes"] if n["node_id"] not in state["done"]]
+                text = ("计划已暂停：" + state["reason"] + "\n已验收：" + ("、".join(state["done"]) or "无")
+                        + "\n待验收：" + ("、".join(pending) or "整体验收")
+                        + "\n核实后可在网页继续执行，或在命令行输入 /resume-plan。")
+                status, reason = "incomplete", "plan_blocked"
+            messages.append({"role": "assistant", "content": [TextBlock(type="text", text=text)]})
+            self._emit({"type": "chunk", "text": text})
+            return text, status, reason
+
         builder = store = None
         self.executor = None
         try:
@@ -515,6 +608,12 @@ class AgentLoop:
             self.executor = ToolExecutor(run=run_id, emit=self._emit, token=run_token,
                 deadline=deadline, limit=self.limits.max_tool_calls, approve=self.approval_callback,
                 store=store, readonly=self.read_only_tools, on_usage=record_usage, remaining=remaining, window=self.context_window)
+            self.executor.calls = prior.get("calls", 0)
+            if self.adaptive_planning:
+                if store and not resume_plan:
+                    store.append(run_id, "task_routed", {"route": "plan" if require_plan else "direct"})
+                self._emit({"type": "task_routed", "route": "resume" if resume_plan else
+                            "plan" if require_plan else "direct", "readonly": readonly})
             candidates = []
             for provider in self.context_providers:
                 try:
@@ -522,9 +621,11 @@ class AgentLoop:
                 except Exception as exc:
                     self._emit({"type": "provider_error", "reason": type(exc).__name__})
             builder = ContextBuilder(messages, store, run_id, candidates)
-            if load_context:
+            if resume_plan:
+                final_text, outcome, stop_reason = run_graph(resume_plan, True)
+            elif load_context:
                 tool_calls = self._load_context(messages)
-            while True:
+            while not resume_plan:
                 self._check_interrupt()
                 if rounds >= self.limits.max_rounds:
                     raise RunBudgetExceeded("max_rounds")
@@ -546,7 +647,7 @@ class AgentLoop:
                 self._state = "thinking"
                 self._emit({"type": "agent_state", "state": "thinking", "run_id": self._current_run_id, "ts": time.time()})
 
-                step = self._step(self.planning_tools if plan_mode else None)
+                step = self._step(self.planning_tools if (plan_mode or readonly or require_plan) else None)
                 self._step_id = step.id
                 api_tools = step.tools
                 self._emit({"type": "step_prepared", "version": step.version,
@@ -665,7 +766,12 @@ class AgentLoop:
                 messages.append({"role": "assistant", "content": response.content})
                 self._check_interrupt()
 
-                record_usage(getattr(response, "usage", None))
+                usage = getattr(response, "usage", None)
+                if self.adaptive_planning and not usage:
+                    from types import SimpleNamespace
+                    usage = SimpleNamespace(input_tokens=estimated_input,
+                                            output_tokens=estimate_tokens(response.content), estimated=True)
+                record_usage(usage)
 
                 self._emit({"type": "request_finished", "request_id": step.id, "estimated_tokens": estimated_input})
                 content_types = [getattr(blk, 'type', 'unknown') for blk in response.content]
@@ -693,7 +799,7 @@ class AgentLoop:
 
                 verification_round = False
                 verification_result = None
-                if (not tool_blocks and self.verification_command and not plan_mode
+                if (not tool_blocks and self.verification_command and not (plan_mode or readonly or require_plan)
                         and response.stop_reason == "end_turn" and not self._budget_reason):
                     verification_round = True
                     block = ToolUseBlock(
@@ -705,6 +811,13 @@ class AgentLoop:
 
                 if not tool_blocks:
                     self._check_interrupt()
+                    if require_plan:
+                        if continuation_attempts < 1:
+                            continuation_attempts += 1
+                            pending_continuation = "Use submit_plan with exact files and checks, or explain the blocker."
+                            continue
+                        outcome, stop_reason = "incomplete", "missing_plan"
+                        break
                     if response.stop_reason not in {"end_turn", "tool_use"}:
                         outcome = "incomplete"
                         stop_reason = "model_output_limit" if response.stop_reason == "max_tokens" else "model_stopped"
@@ -761,12 +874,22 @@ class AgentLoop:
                 self._state = "executing_tool"
                 source = "verification" if verification_round else "agent"
 
+                planning_batch = self.adaptive_planning and any(b.name == "submit_plan" for b in tool_blocks)
+
+                halted = False
+
                 def execute(block):
-                    return self.executor.execute(step, block, source)
+                    if halted:
+                        return self.executor.execute(step, block, source, reject="Previous operation denied or unconfirmed")
+                    reject = ("submit_plan must be the only tool in this round"
+                              if planning_batch and len(tool_blocks) != 1 else None)
+                    return self.executor.execute(step, block, source, reject=reject)
 
                 workers = self.read_workers if self.executor.calls + len(tool_blocks) <= self.limits.max_tool_calls else 1
                 outputs = ordered_batch(tool_blocks, execute, workers)
                 for block, output in zip(tool_blocks, outputs):
+                    if self.adaptive_planning and getattr(output, "status", None) in {"denied", "unknown"}:
+                        halted = True
                     self._record_tool_result(results, block, output, purpose=source)
                     if verification_round and getattr(output, "status", None) not in {
                             "denied", "revoked", "unavailable", "unknown", "invalid"}:
@@ -793,6 +916,17 @@ class AgentLoop:
                 messages.append({"role": "user", "content": results})
                 self._check_interrupt()
 
+                if halted:
+                    outcome, stop_reason = "incomplete", "operation_denied_or_unconfirmed"
+                    break
+                if proposed:
+                    proposed[0]["repairs"] = repair_attempts
+                    builder.sync()
+                    self._emit({"type": "task_routed", "route": "plan", "readonly": readonly})
+                    final_text, outcome, stop_reason = run_graph(proposed[0], False)
+                    break
+                if planning_batch:
+                    require_plan = True
                 if verification_round:
                     if verification_result is None:
                         outcome, stop_reason = "incomplete", "verification_not_executed"
@@ -817,6 +951,10 @@ class AgentLoop:
                         })
                         break
                     repair_attempts += 1
+                    if self.adaptive_planning and repair_attempts > 1:
+                        require_plan = True
+                        pending_continuation = "Repeated verification failure. Plan a repair with submit_plan. Preserve existing edits."
+                        continue
                     pending_continuation = (
                         f"Verification failed. Repair attempt {repair_attempts}/"
                         f"{self.limits.max_repair_attempts}. Diagnose the command result above, "
@@ -826,7 +964,7 @@ class AgentLoop:
                     continue
 
                 # In plan mode: if TodoWrite was used and this round was planning-only
-                if plan_only and plan_text.strip() and plan_todo_used:
+                if plan_only and not self.adaptive_planning and plan_text.strip() and plan_todo_used:
                     self._emit({
                         "type": "plan_proposed",
                         "run_id": self._current_run_id,

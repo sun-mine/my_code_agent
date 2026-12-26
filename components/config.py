@@ -56,6 +56,10 @@ class Config:
         self.read_workers = int(env("AGENT_READ_WORKERS", 1))
         self.xml_tools = env("AGENT_XML_TOOLS", "0") == "1"
         self.auto_compaction = env("AGENT_AUTO_COMPACTION", "1") != "0"
+        self.adaptive_planning = env("AGENT_ADAPTIVE_PLANNING", "1") == "1"
+        self.plan_workers = max(1, min(8, int(env("AGENT_PLAN_WORKERS", 2))))
+        self.plan_revisions = max(0, int(env("AGENT_MAX_REPLANS", 2)))
+        self.parallel_writes = env("AGENT_PARALLEL_WRITES", "0") == "1"
         self.verification_command = env("AGENT_VERIFY_COMMAND") or None
         self.run_limits = RunLimits(
             max_rounds=int(env("AGENT_MAX_ROUNDS", 40)),

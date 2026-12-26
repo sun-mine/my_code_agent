@@ -124,7 +124,7 @@ def _build_system_prompt(cfg, skills, mode: str = None) -> str:
 - Bug fixes: read code → identify root cause → apply minimal fix → verify.
 - New features with one obvious approach: implement directly.
 - New features with multiple approaches: describe options in 2-3 sentences each with tradeoffs, ask user to choose.
-- Tasks touching >3 files or involving architecture: create a brief numbered plan first, get approval, then execute.
+- For cross-module changes inspect dependencies before modifying files. Respect the selected approval mode.
 - Exploratory questions ("how could we improve X?"): 2-3 sentences with recommendation and main tradeoff.
 - Repository analysis: read root documentation, project manifests, and actual entry-point source files before summarizing the architecture. Do not treat dependency, vendor, cache, or build directories as project code.
 - If you announce an authorized tool action, actually call the tool and continue from its result. Do not end with only a promise to act or a request to wait; finish with findings, or state the specific blocker that needs user input.
@@ -162,7 +162,8 @@ You are in Plan Mode. Work in TWO phases:
 **Phase 2: Create detailed plan (immediately after requirements are clear)**
 - After Phase 1 questions are answered (or skipped), proceed DIRECTLY to Phase 2
 - Do NOT ask more questions in this phase — make your best judgment
-- Use TodoWrite to register every execution task
+- If submit_plan is available, use it alone after read-only investigation and stop for approval.
+- Legacy fallback only when submit_plan is unavailable: Use TodoWrite to register every execution task
 - Present the plan to the user in this format:
   - **Overview**: 1-2 sentences
   - **Files to modify**: List each file and what changes
@@ -170,7 +171,7 @@ You are in Plan Mode. Work in TWO phases:
   - **Potential risks**: Edge cases or concerns
 - After TodoWrite + plan text, STOP — do NOT execute bash/write_file/edit_file/task
 
-The plan will only be finalized for review after you use TodoWrite. Wait for user approval before executing."""
+When submit_plan is available it supersedes TodoWrite. Wait for user approval before executing."""
     elif mode == "manual":
         block3 += """
 
@@ -332,6 +333,9 @@ def init_agent(workdir: str = None, session_id: str = None):
         read_workers=cfg.read_workers,
         xml_tools=cfg.xml_tools,
         auto_compaction=cfg.auto_compaction,
+        adaptive_planning=cfg.adaptive_planning,
+        plan_workers=cfg.plan_workers, max_replans=cfg.plan_revisions,
+        parallel_writes=cfg.parallel_writes,
         context_providers=(MemoryProvider(api_server.memory_manager),),
         limits=cfg.run_limits,
         verification_command=cfg.verification_command,

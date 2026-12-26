@@ -1,4 +1,4 @@
-import type { ApiResponse, AgentStatus, ContentBlock, DeliveryReport, ModelInfo, SessionInfo, SessionSnapshot } from './types'
+import type { TaskPlan, ApiResponse, AgentStatus, ContentBlock, DeliveryReport, ModelInfo, SessionInfo, SessionSnapshot } from './types'
 
 const BASE = '/api'
 
@@ -101,8 +101,11 @@ export const api = {
   // ── Plan ───────────────────────────────────
   savePlan: (content: string, title?: string) =>
     post<{ filename: string; path: string }>('/plan/save', { content, title }),
-  executePlan: (planContent: string, todos: Array<{ content: string; status: string; activeForm: string }>, sessionId?: string) =>
-    post<{ run_id: string; status: string; session_id: string }>('/plan/execute', { plan_content: planContent, todos, session_id: sessionId }),
+  executePlan: (plan: TaskPlan, sessionId: string, requestId: string) =>
+    post<{ run_id: string; status: string; session_id: string }>('/plan/execute', {
+      session_id: sessionId, request_id: requestId, plan_id: plan.plan_id,
+      revision: plan.revision, plan_hash: plan.plan_hash,
+    }),
 
   // ── Sessions ───────────────────────────────────
   sessions: (workdir?: string) => get<{ sessions: SessionInfo[] }>('/sessions', workdir ? { workdir } : undefined),

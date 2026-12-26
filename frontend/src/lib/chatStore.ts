@@ -1,5 +1,5 @@
 import { v4 as uuidv4 } from 'uuid'
-import type { AgentEvent, ChatMessage, ContentBlock, DeliveryReport, ImageAttachment, TodoItem } from './types'
+import type { TaskPlan, AgentEvent, ChatMessage, ContentBlock, DeliveryReport, ImageAttachment, TodoItem } from './types'
 
 const sessionDrafts = new Map<string, { draft: string; images: ImageAttachment[] }>()
 export const chatDrafts = {
@@ -68,6 +68,7 @@ interface ChatSessionState {
   runId: string | null
   pendingApprovals: ApprovalRequest[]
   changedFiles: FileChange[]
+  plan: TaskPlan | null
   planProposal: PlanProposal | null
   planOptions: PlanOption[] | null
   pendingMessage: PendingMessage | null
@@ -77,6 +78,7 @@ interface ChatSessionState {
 }
 
 export interface HydrateSnapshot {
+  plan?: TaskPlan | null
   events?: AgentEvent[]
   event_seq: number
   running?: boolean
@@ -126,6 +128,7 @@ function initialState(messages: ChatMessage[] = []): ChatSessionState {
     runId: null,
     pendingApprovals: [],
     changedFiles: [],
+    plan: null,
     planProposal: null,
     planOptions: null,
     pendingMessage: null,
@@ -289,6 +292,12 @@ export class ChatStore {
     // does not contain the transition that entered review.
     if (snapshot.running && snapshot.phase === 'reviewing' && entry.currentRunId) {
       entry.state = { ...entry.state, agentState: 'reviewing' }
+    }
+    if (snapshot.plan && (!entry.state.plan || snapshot.plan.revision >= entry.state.plan.revision)) {
+      entry.state.plan = snapshot.plan
+      entry.state.planProposal = snapshot.plan.status === 'pending'
+        ? { run_id: snapshot.run_id ?? '', content: snapshot.plan.content, status: 'pending', ts: Date.now() / 1000 }
+        : null
     }
     entry.lastEventSeq = Math.max(entry.lastEventSeq, boundary)
     entry.liveEvents = pendingEvents
@@ -517,6 +526,11 @@ export class ChatStore {
       }
     }
 
+    if (event.plan) {
+      const current = entry.state.plan
+      if (current?.plan_id === event.plan.plan_id && current.revision > event.plan.revision) return true
+      entry.state = { ...entry.state, plan: event.plan, planProposal: null }
+    }
     switch (event.type) {
       case 'delivery_report': {
         const report = event.report
@@ -535,6 +549,8 @@ export class ChatStore {
           ...entry.state,
           runId: nextRunId,
           agentState: entry.state.agentState === 'executing_tool' && sameRun ? 'executing_tool' : 'thinking',
+          plan: sameRun ? entry.state.plan : null,
+          planProposal: sameRun ? entry.state.planProposal : null,
           planOptions: sameRun ? entry.state.planOptions : null,
           canResume: false,
         }

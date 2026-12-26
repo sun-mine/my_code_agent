@@ -72,6 +72,7 @@ class RunContext:
     baseline_length: int
     run_reporter: Any = None
     prefetch_context: bool = True
+    resume_plan: Optional[dict] = None
     delivery_report: Optional[Dict[str, Any]] = None
     event_seq: int = 0
     events: List[Dict[str, Any]] = field(default_factory=list)

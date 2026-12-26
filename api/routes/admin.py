@@ -234,7 +234,9 @@ def save_plan():
     """将 plan 内容保存为 .md 文件"""
     data = request.get_json(force=True)
     content = (data.get("content") or "").strip()
-    title = (data.get("title") or "plan").strip()
+    title = "".join(c for c in str(data.get("title") or "") if c.isalnum() or c in " -_")
+    if not any("\u4e00" <= c <= "\u9fff" for c in title):
+        title = "智能体任务执行计划"
     if not content:
         return _err("content required")
     if api_server.agent_config and api_server.agent_config.get("workdir"):

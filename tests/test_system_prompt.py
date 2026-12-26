@@ -47,6 +47,7 @@ def test_prompt_avoids_leaked_closing_template_and_guides_repository_analysis(bu
             "plan",
             [
                 "## Plan Mode (Active)",
+                "If submit_plan is available, use it alone after read-only investigation",
                 "Use TodoWrite to register every execution task",
                 "STOP — do NOT execute bash/write_file/edit_file/task",
                 "Wait for user approval before executing",

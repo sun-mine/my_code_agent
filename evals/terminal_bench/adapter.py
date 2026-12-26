@@ -39,6 +39,10 @@ def agent_env(model):
             "AGENT_MAX_TOKENS": str(cfg.run_limits.max_tokens),
             "AGENT_CONTEXT_WINDOW": str(cfg.context_window),
             "AGENT_READ_WORKERS": str(cfg.read_workers),
+            "AGENT_ADAPTIVE_PLANNING": str(int(cfg.adaptive_planning)),
+            "AGENT_PLAN_WORKERS": str(cfg.plan_workers),
+            "AGENT_MAX_REPLANS": str(cfg.plan_revisions),
+            "AGENT_PARALLEL_WRITES": str(int(cfg.parallel_writes)),
             "AGENT_XML_TOOLS": str(int(cfg.xml_tools)),
             "AGENT_AUTO_COMPACTION": str(int(cfg.auto_compaction)),
             "TOKEN_THRESHOLD": str(cfg.token_threshold)}

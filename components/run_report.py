@@ -88,6 +88,7 @@ class RunReportRecorder:
         self._critical_failure = False
         self._commands: list[Dict[str, Any]] = []
         self._command_by_id: Dict[str, Dict[str, Any]] = {}
+        self._plan = None
         self._usage = {"input_tokens": 0, "output_tokens": 0}
         self.repo_root: Optional[Path] = None
         self.base_sha: Optional[str] = None
@@ -198,6 +199,9 @@ class RunReportRecorder:
 
     def _ingest(self, event: Dict[str, Any]) -> None:
         event_type = event.get("type")
+        if isinstance(event.get("plan"), dict):
+            self._plan = {key: event["plan"].get(key) for key in
+                          ("plan_id", "revision", "status", "reason", "nodes")}
         if event_type == "usage":
             for key in ("input_tokens", "output_tokens"):
                 value = event.get(key)
@@ -491,6 +495,7 @@ class RunReportRecorder:
                 "diff": diff,
                 "commands": commands,
                 "usage": dict(self._usage),
+                **({"plan": self._plan} if self._plan else {}),
                 "warnings": list(self.warnings),
                 "validation": self._validation(self._commands),
             }

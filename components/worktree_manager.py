@@ -49,6 +49,10 @@ class WorktreeManager:
             raise ValueError("Invalid worktree name")
         if self._find(name):
             raise ValueError(f"Worktree '{name}' exists")
+        if task_id is not None:
+            task = json.loads(self.tasks.get(task_id))
+            if task.get("worktree"):
+                raise ValueError(f"Task {task_id} already has a worktree")
         path = self.dir / name
         branch = f"wt/{name}"
         self.events.emit("worktree.create.before", task=None, worktree={"name": name})
@@ -97,6 +101,8 @@ class WorktreeManager:
             args.append("--force")
         args.append(wt["path"])
         self._git(args)
+        if wt.get("task_id"):
+            self.tasks.bind_worktree(wt["task_id"], None)
         if complete_task and wt.get("task_id"):
             self.tasks.update(wt["task_id"], status="completed")
         idx = self._load_idx()

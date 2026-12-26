@@ -63,8 +63,10 @@ def evidence(row, task, files, definitions):
 
 
 def render_report(output, summary):
-    path = output / "comparison.md"
-    original = path.read_text()
+    path = output / "代码检索与混合检索对照报告.md"
+    # Archived evaluation drivers used the original English filename.
+    source = path if path.exists() else output / "comparison.md"
+    original = source.read_text(encoding="utf-8")
     original = re.sub(r"\n<!-- ANALYSIS_START -->.*?<!-- ANALYSIS_END -->\n", "\n", original, flags=re.S)
     groups = summary["groups"]
     a, b = groups["A"], groups["B"]
@@ -103,7 +105,7 @@ def render_report(output, summary):
     lines += ["验证：标准后端 tests/ 共 176 项通过；本轮 76 个业务源文件内容哈希未变化。仅新增评测、测试和证据文件。",
         "两组关闭额外动作补偿与控制器自动修复；B 未自动预注入检索结果。先导运行单独保留并排除，任务为公开自建探索性样本，不能声称外部或保密 heldout 基准。", "", "<!-- ANALYSIS_END -->", ""]
     first, rest = original.split("\n", 1)
-    path.write_text((first + "\n" + "\n".join(lines) + rest).replace("| False |", "| 未通过 |"))
+    path.write_text((first + "\n" + "\n".join(lines) + rest).replace("| False |", "| 未通过 |"), encoding="utf-8")
 
 
 def main():

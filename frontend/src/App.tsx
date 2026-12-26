@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useCallback, useMemo, type SetStateAction 
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Trash2, Circle, AlertCircle, Plus, Minus, Pencil, Terminal, FolderOpen, ChevronRight, ChevronUp, Layers3, Code2, Search, ArrowUpRight, PanelLeft, X } from 'lucide-react'
 import './App.css'
+import { v4 as uuidv4 } from 'uuid'
 
 import { useAgentSocket, type SocketStatus } from './hooks/useAgentSocket'
 import { useChat, type FileChange } from './hooks/useChat'
@@ -319,7 +320,7 @@ export default function App() {
   const {
     activeSessionId, activateSession, hydrateSession,
     messages, todos, toolCalls, agentState, runId, pendingMessage, canResume, draftResetEpoch, deliveryReports,
-    pendingApprovals, changedFiles, planProposal, setPlanProposal,
+    pendingApprovals, changedFiles, plan, planProposal, setPlanProposal,
     planOptions, setPlanOptions,
     handleEvent, clearAll, dismissApproval, dismissPlan,
   } = useChat()
@@ -664,19 +665,21 @@ export default function App() {
     }
   }
 
-  const handlePlanApprove = async (_planRunId: string) => {
-    void _planRunId
-    const planContent = planProposal?.content || ''
-    setPlanProposal(prev => prev ? { ...prev, status: 'approved' } : null)
-    if (planContent) {
-      api.savePlan(planContent, 'plan').catch(() => { /* Plan execution can continue without a saved copy. */ })
+  const approvalInFlight = useRef(false)
+  const handlePlanApprove = async () => {
+    if (!plan || !activeSessionId || busy || approvalInFlight.current) return
+    const epoch = selectionEpochRef.current
+    approvalInFlight.current = true
+    try {
+      await api.executePlan(plan, activeSessionId, uuidv4())
+      if (epoch === selectionEpochRef.current && agentMode === 'plan') setAgentMode('auto')
+    } catch (error) {
+      if (epoch === selectionEpochRef.current) {
+        setSessionError(error instanceof Error ? error.message : '计划审批失败，请刷新后核对版本')
+      }
+    } finally {
+      approvalInFlight.current = false
     }
-    dismissPlan()
-    setAgentMode('auto')
-    api.executePlan(planContent, todos, activeSessionId ?? undefined).catch((e) => {
-      console.error('executePlan error:', e)
-    })
-    setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' }), 50)
   }
 
   const handlePlanReject = async (_planRunId: string) => {
@@ -684,7 +687,7 @@ export default function App() {
     setPlanProposal(prev => prev ? { ...prev, status: 'rejected' } : null)
     dismissPlan()
     const rejectMsg = '请重新规划，考虑不同的方案'
-    handleSend(rejectMsg)
+    if (activeSessionId) void chatStore.enqueueMessage(activeSessionId, rejectMsg, 'plan')
     setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' }), 50)
   }
 
@@ -692,7 +695,7 @@ export default function App() {
     void _planRunId
     dismissPlan()
     const modifyMsg = `请根据以下反馈修改计划：\n${feedback}`
-    handleSend(modifyMsg)
+    if (activeSessionId) void chatStore.enqueueMessage(activeSessionId, modifyMsg, 'plan')
     setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' }), 50)
   }
 
@@ -962,7 +965,27 @@ export default function App() {
           )}
 
           {/* ─── Plan review ────────────────────────── */}
-          {planProposal && planProposal.status === 'pending' && (
+          {plan && (
+            <section aria-label="任务执行进度" className="task-plan">
+              <details open={busy || plan.status !== 'completed'}>
+                <summary>第 {plan.revision} 版计划 · {plan.nodes.filter(n => n.status === 'passed').length}/{plan.nodes.length} 步已验收 · {
+                  { pending: '等待批准', blocked: '暂停', completed: '已完成', running: busy ? '执行中' : '已中断' }[plan.status]
+                }</summary>
+                {plan.nodes.map(node => (
+                  <div key={node.id}>
+                    <strong>{node.id} · {{ waiting: '等待', running: busy ? '执行中' : '待核实', passed: '通过' }[node.status]}</strong>
+                    {' '}{node.goal}{node.attempt > 1 && <>（第 {node.attempt} 次）</>}
+                    {node.evidence && <p>{node.evidence}</p>}
+                  </div>
+                ))}
+                {plan.reason && <p>{plan.reason}</p>}
+                {!busy && (plan.status === 'blocked' || plan.status === 'running') && (
+                  <button onClick={handlePlanApprove}>核对进度并继续执行</button>
+                )}
+              </details>
+            </section>
+          )}
+          {!busy && plan && planProposal && planProposal.status === 'pending' && (
             <div style={{ padding: '0 12px', maxWidth: 800, margin: '0 auto' }}>
               <PlanReview
                 content={planProposal.content}
@@ -976,7 +999,7 @@ export default function App() {
 
           {sessionError && <div className="session-notice is-error" role="alert"><AlertCircle size={14} /><span>{sessionError}</span><button aria-label="关闭聊天提示" onClick={() => setSessionError('')}><X size={14} /></button></div>}
           {backgroundRunning && <div className="session-notice" role="status"><Circle size={6} fill="currentColor" /><span>上一段对话仍在生成，你可以先写下新的想法。</span><button onClick={() => { if (runningSessionId) void handleLoadSession(runningSessionId) }}>返回并查看</button></div>}
-          {canResume && !busy && <div className="session-notice" role="status"><Circle size={6} fill="currentColor" /><span>任务已中断，上下文仍保留。</span><button onClick={() => { void handleSend('请继续执行刚才被中断的任务。') }}>继续执行</button></div>}
+          {canResume && !plan && !busy && <div className="session-notice" role="status"><Circle size={6} fill="currentColor" /><span>任务已中断，上下文仍保留。</span><button onClick={() => { void handleSend('请继续执行刚才被中断的任务。') }}>继续执行</button></div>}
           {/* Input */}
           <ChatInput
             key={`${activeSessionId ?? 'connecting'}:${draftResetEpoch}`}

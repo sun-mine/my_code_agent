@@ -35,38 +35,34 @@ def chat():
 
 @chat_bp.route("/api/plan/execute", methods=["POST"])
 def plan_execute():
-    """后端处理计划批准：注入执行指令后切换到 auto 模式运行"""
+    """Only accept a reference to a saved revision. Legacy text can request a draft."""
     r = _require_agent()
     if r:
         return r
     data = request.get_json(force=True)
-    plan_content = (data.get("plan_content") or "").strip()
-    todos = data.get("todos") or []
-    if not plan_content:
-        return _err("plan_content required")
-
-    # 注入后端指令，不作为用户消息
-    todo_lines = "\n".join(
-        f"- [{t['status']}] {t['content']}" for t in todos
-    ) if todos else "(无)"
-    execute_instruction = (
-        f"<plan-execute>\n"
-        f"用户已批准计划，现在切换到执行模式。\n\n"
-        f"执行规则：\n"
-        f"1. 按计划步骤顺序执行，每开始一个任务用 TodoWrite 把状态改为 in_progress\n"
-        f"2. 每完成一个任务用 TodoWrite 把状态改为 completed\n"
-        f"3. 遇到错误及时报告，不要跳过\n\n"
-        f"当前任务列表（从 plan 继承）：\n{todo_lines}\n\n"
-        f"已批准的计划：\n{plan_content}\n"
-        f"</plan-execute>"
-    )
-    result, error, status = _start_run(
-        data.get("session_id"), execute_instruction, "auto", plan_mode=False,
-        prefetch_context=False,
-    )
+    if not isinstance(data, dict):
+        return _err("plan object required")
+    if "plan_id" not in data:
+        draft = data.get("plan_content")
+        if not isinstance(draft, str) or not draft.strip():
+            return _err("plan_id required")
+        result, error, status = _start_run(
+            data.get("session_id"), "请评估以下草稿，只生成计划。\n" + draft, "plan",
+            plan_mode=True, prefetch_context=False)
+        action = "draft"
+    else:
+        if (not all(isinstance(data.get(k), str) and data[k].strip()
+                    for k in ("session_id", "request_id", "plan_id", "plan_hash"))
+                or type(data.get("revision")) is not int):
+            return _err("请提交会话、请求编号和完整的计划版本")
+        ref = {k: data[k] for k in ("plan_id", "revision", "plan_hash")}
+        result, error, status = _start_run(
+            data["session_id"], f"批准并继续执行第 {ref['revision']} 版计划。", "auto",
+            plan_mode=False, prefetch_context=False, request_id=data["request_id"], plan_ref=ref)
+        action = "executing"
     if error:
         return _err(error, status)
-    result["status"] = "executing"
+    result["status"] = action
     return _ok(result)
 
 

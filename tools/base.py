@@ -64,11 +64,16 @@ def run_read(path: str, limit: int = None) -> str:
     except Exception as e:
         return ToolResult(f"Error: {e}", is_error=True)
 
-def run_write(path: str, content: str) -> str:
+def run_write(path: str, content: str, *, exact_text=False) -> str:
     try:
         fp = safe_path(path)
         fp.parent.mkdir(parents=True, exist_ok=True)
-        fp.write_text(content)
+        if exact_text:
+            fp.write_bytes(content.encode("utf-8"))
+        else:
+            fp.write_text(content)
+        if not exact_text and fp.read_text() != content.replace("\r\n", "\n").replace("\r", "\n"):
+            return ToolResult(f"Error: Post-write verification failed for {path}", is_error=True)
         return f"Wrote {len(content)} bytes"
     except Exception as e:
         return ToolResult(f"Error: {e}", is_error=True)
@@ -85,7 +90,10 @@ def run_edit(path: str, old_text: str, new_text: str) -> str:
                 f"old_text must match exactly.\nCurrent source:\n{excerpt}{suffix}",
                 is_error=True,
             )
-        fp.write_text(c.replace(old_text, new_text, 1))
+        updated = c.replace(old_text, new_text, 1)
+        fp.write_text(updated)
+        if fp.read_text() != updated.replace("\r\n", "\n").replace("\r", "\n"):
+            return ToolResult(f"Error: Post-edit verification failed for {path}", is_error=True)
         return f"Edited {path}"
     except Exception as e:
         return ToolResult(f"Error: {e}", is_error=True)
@@ -198,7 +206,7 @@ BASE_HANDLERS = {
         kw["command"], kw.get("timeout", 120), kw.get("_cancel_token")
     ),
     "read_file": lambda **kw: run_read(kw["path"], kw.get("limit")),
-    "write_file": lambda **kw: run_write(kw["path"], kw["content"]),
+    "write_file": lambda **kw: run_write(kw["path"], kw["content"], exact_text=kw.get("_exact_text", False)),
     "edit_file": lambda **kw: run_edit(kw["path"], kw["old_text"], kw["new_text"]),
     "list_files": lambda **kw: run_list_files(kw.get("path", "."), kw.get("depth", 2)),
     "glob": lambda **kw: run_glob(kw["pattern"], kw.get("path", ".")),

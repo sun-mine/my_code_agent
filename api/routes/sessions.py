@@ -46,6 +46,7 @@ def clear_history():
             record.pop("unconfirmed_operations", None)
             record["history"] = []
             record["history_run_ids"] = []
+            record.pop("plan_origin", None)
             record["delivery_reports"] = []
             store.save(record)
         except Exception as exc:

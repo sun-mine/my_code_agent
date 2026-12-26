@@ -554,7 +554,7 @@ def report(args):
         lines.append(f"索引 `{corpus}`：{data['files']} 文件，{data['chunks']} 块，冷构建 {data['seconds']:.2f} 秒，向量 Token {data['embedding_tokens']}。")
     lines += ["", "基础设施异常：" + str(sum(bool(row.get("infrastructure_error")) for row in rows)),
               "超出声明预算：" + str(sum(bool(row.get("budget_overrun")) for row in rows)), ""]
-    (args.output / "comparison.md").write_text("\n".join(lines))
+    (args.output / "代码检索与混合检索对照报告.md").write_text("\n".join(lines), encoding="utf-8")
 
 
 def main():

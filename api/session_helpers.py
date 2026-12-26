@@ -88,6 +88,17 @@ def _aligned_history_run_ids(history: list, values) -> list:
     ]
 
 
+def saved_plan(record):
+    from components.runtime_store import RuntimeStore, runtime_path
+    root, sid = record.get("workdir"), record["id"]
+    if not root or not record.get("plan_origin") or not (runtime_path(root, sid) / "events.sqlite").is_file():
+        return None
+    state = RuntimeStore(root, sid).latest_plan()
+    if state and state.get("origin_run") == record["plan_origin"]:
+        return state
+    return None
+
+
 def _session_snapshot(session_id: str = None):
     with api_server._lock:
         sid = session_id or api_server._active_session_id
@@ -113,6 +124,8 @@ def _session_snapshot(session_id: str = None):
             events = []
             event_seq = int(record.get("event_seq", 0))
             run_id = None
+        from core.planning import public
+        state = saved_plan(record)
         stored_reports = to_jsonable(record.get("delivery_reports", [])) or []
         delivery_reports = sorted(
             [item for item in stored_reports if isinstance(item, dict)],
@@ -132,6 +145,7 @@ def _session_snapshot(session_id: str = None):
             "events": events,
             "event_seq": event_seq,
             "delivery_reports": delivery_reports,
+            "plan": public(state) if state else None,
             "accepted_requests": {
                 key: value["run_id"] for key, value in record.get("requests", {}).items()
             },

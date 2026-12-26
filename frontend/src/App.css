@@ -114,3 +114,22 @@
 .session-notice.is-error { color:var(--red); border-color:var(--badge-red); background:var(--badge-red); }
 .session-notice.is-error > svg,.session-notice.is-error > button { color:var(--red); }
 @media (max-width:600px) { .session-notice { width:calc(100% - 28px); font-size:10px; align-items:flex-start; } }
+
+.task-plan {
+  flex: 0 1 auto;
+  max-height: min(26vh, 230px);
+  overflow: auto;
+  margin: 6px 24px;
+  padding: 9px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-raised);
+  color: var(--text-1);
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.task-plan summary, .task-plan button { cursor: pointer; font-weight: 600; }
+.task-plan details > div { padding-top: 6px; }
+.task-plan p { margin: 3px 0; color: var(--text-2); white-space: pre-wrap; }
+.task-plan button { margin-top: 6px; text-decoration: underline; }

@@ -106,6 +106,28 @@ class RuntimeStore:
         with self.connection() as db:
             return self._add(db, run, kind, data)
 
+    def latest_plan(self):
+        with self.connection() as db:
+            row = db.execute("SELECT seq,body,kind FROM events WHERE kind IN ('plan_snapshot', 'task_routed') "
+                             "ORDER BY seq DESC LIMIT 1").fetchone()
+            if row and row[2] == "task_routed":
+                return None
+        if row:
+            return {**json.loads(row[1]), "_seq": row[0]}
+        return None
+
+    def commit_plan(self, run, state, kind, event):
+        """Only the coordinator holding the latest snapshot may advance this graph."""
+        with self.connection() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if "_seq" in state:
+                current = db.execute("SELECT MAX(seq) FROM events WHERE kind='plan_snapshot'").fetchone()[0]
+                if current != state["_seq"]:
+                    raise ValueError("计划已经更新，请刷新后再试")
+            self._add(db, run, kind, event)
+            seq = self._add(db, run, "plan_snapshot", {k: v for k, v in state.items() if k != "_seq"})
+        state["_seq"] = seq
+
     def begin(self, run, op, signature):
         with self.connection() as db:
             db.execute("BEGIN IMMEDIATE")

@@ -70,6 +70,13 @@ class TaskManager:
             lines.append(f"{m} #{t['id']}: {t['subject']}{owner}{blocked}")
         return "\n".join(lines)
 
+    def bind_worktree(self, tid: int, name: str | None):
+        task = self._load(tid)
+        if name and task.get("worktree") not in (None, name):
+            raise ValueError(f"Task {tid} already has a worktree")
+        task["worktree"] = name
+        self._save(task)
+
     def claim(self, tid: int, owner: str) -> str:
         task = self._load(tid)
         task["owner"] = owner

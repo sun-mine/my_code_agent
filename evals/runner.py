@@ -19,7 +19,13 @@ from urllib.parse import urlsplit, urlunsplit
 EVAL_DIR = Path(__file__).resolve().parent
 MANIFEST_PATH = EVAL_DIR / "manifest.json"
 PUBLIC_COMMAND = "python3 -m unittest discover -s tests -q"
-PROFILE_NAMES = ("baseline", "retrieval", "repair")
+PLAN_PROFILES = {
+    "plan-serial": (1, 0),
+    "plan-revise": (1, 2),
+    "plan-parallel": (2, 2),
+    "plan-parallel-writes": (2, 2),
+}
+PROFILE_NAMES = ("baseline", "retrieval", "repair", *PLAN_PROFILES)
 
 
 def _canonical(value: object) -> bytes:
@@ -342,7 +348,7 @@ def _minimal_tools(profile: str) -> tuple[list[dict], dict]:
     from tools.base import BASE_HANDLERS, BASE_TOOLS
 
     names = {"read_file", "write_file", "edit_file", "bash"}
-    if profile in {"retrieval", "repair"}:
+    if profile in {"retrieval", "repair", *PLAN_PROFILES}:
         names.add("lookup_symbol")
     definitions = [tool for tool in BASE_TOOLS if tool["name"] in names]
     handlers = {name: BASE_HANDLERS[name] for name in names}
@@ -396,7 +402,9 @@ def _live(task: dict, repo: Path, profile: str, limits: dict, config: dict) -> d
     client = Anthropic(**client_args)
     _scrub_model_credentials()
     run_limits = RunLimits(**limits)
-    verification = task["public_test_command"] if profile == "repair" else None
+    planning = profile in PLAN_PROFILES
+    workers, revisions = PLAN_PROFILES.get(profile, (1, 0))
+    verification = task["public_test_command"] if profile == "repair" or planning else None
     agent = AgentLoop(
         client=client,
         model=config["model"],
@@ -413,6 +421,9 @@ def _live(task: dict, repo: Path, profile: str, limits: dict, config: dict) -> d
         bg=BackgroundManager(repo),
         bus=MessageBus(repo / ".agent" / "inbox"),
         limits=run_limits,
+        workspace=repo if planning else None,
+        adaptive_planning=planning, plan_workers=workers, max_replans=revisions,
+        parallel_writes=profile == "plan-parallel-writes",
         verification_command=verification,
         action_continuation=False,
         event_callback=events.append,
@@ -445,7 +456,14 @@ def _live(task: dict, repo: Path, profile: str, limits: dict, config: dict) -> d
         "model": config["model"],
         "endpoint": _safe_endpoint(config["base_url"]),
         "budget": dict(limits),
-        "available_tools": [tool["name"] for tool in tools],
+        "available_tools": [tool["name"] for tool in agent.tools],
+        "planning": {
+            "started": sum(e["type"] == "node_started" for e in events),
+            "revisions": sum(e["type"] == "plan_revised" for e in events),
+            "peak_workers": max((sum(n["status"] == "running" for n in e["plan"]["nodes"])
+                                 for e in events if e["type"] == "node_started"), default=0),
+            "verified": sum(e["type"] == "node_verified" and e["verdict"] == "pass" for e in events),
+        },
     }
 
 
@@ -582,6 +600,10 @@ def _summary(results: list[dict], *, live: bool, profile: str, manifest: dict, r
     profile_names = {
         "baseline": "基础工具循环（baseline）", "retrieval": "增加代码定位（retrieval）",
         "repair": "增加失败反馈修复（repair）",
+        "plan-serial": "串行规划与验收",
+        "plan-revise": "串行规划与局部重规划",
+        "plan-parallel": "只读并行与重规划",
+        "plan-parallel-writes": "隔离并行修改与重规划",
     }
     mode_names = {
         "live": "真实模型（live）", "offline_oracle": "离线预置补丁回放（offline_oracle）",
@@ -690,8 +712,10 @@ def main(argv: list[str] | None = None) -> int:
     (args.output / "results.jsonl").write_text(
         "".join(json.dumps(result, ensure_ascii=False, sort_keys=True) + "\n" for result in results)
     )
-    (args.output / "summary.md").write_text(
-        _summary(results, live=args.live, profile=args.profile, manifest=manifest, run_name=run_name)
+    report_name = "代码修复评测报告.md" if args.live else "离线评分流程验证报告.md"
+    (args.output / report_name).write_text(
+        _summary(results, live=args.live, profile=args.profile, manifest=manifest, run_name=run_name),
+        encoding="utf-8",
     )
     print(f"wrote {len(results)} results to {args.output}")
     return 0 if all(result["status"] == "passed" for result in results) else 1
