@@ -4,6 +4,7 @@ from pathlib import Path
 class SkillLoader:
     def __init__(self, skills_dir: Path):
         self.skills = {}
+        self.evolution = None
         if skills_dir.exists():
             for f in sorted(skills_dir.rglob("SKILL.md")):
                 text = f.read_text()
@@ -25,6 +26,10 @@ class SkillLoader:
 
     def load(self, name: str) -> str:
         s = self.skills.get(name)
+        if not s and self.evolution:
+            learned = self.evolution.load(name)
+            if learned:
+                return f'<skill name="{name}">\n{learned}\n</skill>'
         if not s:
             return f"Error: Unknown skill '{name}'. Available: {', '.join(self.skills.keys())}"
         return f"<skill name=\"{name}\">\n{s['body']}\n</skill>"

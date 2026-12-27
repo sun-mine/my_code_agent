@@ -56,6 +56,7 @@ class Config:
         self.read_workers = int(env("AGENT_READ_WORKERS", 1))
         self.xml_tools = env("AGENT_XML_TOOLS", "0") == "1"
         self.auto_compaction = env("AGENT_AUTO_COMPACTION", "1") != "0"
+        self.evolution = env("AGENT_EVOLUTION", "1") == "1"
         self.adaptive_planning = env("AGENT_ADAPTIVE_PLANNING", "1") == "1"
         self.plan_workers = max(1, min(8, int(env("AGENT_PLAN_WORKERS", 2))))
         self.plan_revisions = max(0, int(env("AGENT_MAX_REPLANS", 2)))

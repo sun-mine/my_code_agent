@@ -9,6 +9,7 @@ from components.message_bus import MessageBus
 from components.team_manager import TeammateManager
 from components.background_manager import BackgroundManager
 from components.memory_manager import MemoryManager
+from components.evolution import Evolution
 from components.safety_manager import SafetyManager
 from components.error_recovery import ErrorRecoveryManager, init_error_recovery
 from tools import get_all_tools, create_all_handlers
@@ -36,6 +37,8 @@ def create_agent(cfg, client, *, profile=None, event_callback=None):
 
     # 初始化新组件：记忆、安全、错误恢复
     memory = MemoryManager(cfg.workdir)
+    if profile is None and getattr(cfg, "evolution", False):
+        skills.evolution = Evolution(memory, planning=cfg.adaptive_planning)
     safety = SafetyManager(cfg.workdir)
     error_recovery = ErrorRecoveryManager(cfg.workdir, memory, safety)
     init_error_recovery(error_recovery)
@@ -105,6 +108,7 @@ Skills available:
         adaptive_planning=cfg.adaptive_planning and profile in (None, "full", "subagent"),
         plan_workers=cfg.plan_workers, max_replans=cfg.plan_revisions,
         parallel_writes=cfg.parallel_writes,
+        evolution=skills.evolution,
         context_providers=(MemoryProvider(memory),) if profile in (None, "full", "subagent") else (),
         client=client,
         model=model,

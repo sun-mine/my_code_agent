@@ -1,10 +1,13 @@
 import time
-from components.compactor import microcompact
-from core.tool_runtime import ToolExecutor, ToolStep, PARALLEL_READS
-from tools.base import BASE_TOOLS
+
 from anthropic import Anthropic
+from jsonschema import Draft202012Validator
+
 from components.command_runner import CancellationToken, ToolResult
-from tools.base import BASE_HANDLERS
+from components.compactor import microcompact
+from core.tool_runtime import PARALLEL_READS, ToolExecutor, ToolStep
+from core.verification import Blocked
+from tools.base import BASE_HANDLERS, BASE_TOOLS
 
 
 def _cancelled_result():
@@ -30,6 +33,51 @@ def _request(client, token, **kwargs):
         raise
 
 
+def run_session(prompt, runtime, request_turn, make_step, *, rounds, terminal=None,
+                agent_id="child", parent_call=None, trace=None):
+    """One isolated conversation. Only make_step supplies executable capabilities."""
+    messages = [{"role": "user", "content": prompt}]
+    for _ in range(rounds):
+        if runtime.cancelled() or runtime.exhausted:
+            if terminal:
+                raise Blocked("运行已取消或工具预算已耗尽")
+            return _cancelled_result()
+        step = make_step()
+        tools = [terminal, *step.tools] if terminal else step.tools
+        resp = request_turn(microcompact(messages), tools)
+        if isinstance(resp, ToolResult):
+            return resp
+        calls = [b for b in resp.content if b.type == "tool_use"]
+        if terminal:
+            name = terminal["name"]
+            if len(calls) == 1 and calls[0].name == name:
+                result = calls[0].input
+                error = next(Draft202012Validator(terminal["input_schema"]).iter_errors(result), None)
+                if error:
+                    raise Blocked(f"无效的模型结果 {error.json_path}")
+                return result
+            if not calls or any(b.name == name for b in calls):
+                raise Blocked(f"必须单独提交 {name} 结构化结果")
+            if any(b.name not in step.schemas for b in calls):
+                raise Blocked(f"未授权的工具请求，预期 {name} 或已声明的只读工具")
+        elif resp.stop_reason != "tool_use":
+            return "".join(b.text for b in resp.content if hasattr(b, "text")) or "(no summary)"
+
+        messages.append({"role": "assistant", "content": resp.content})
+        results = []
+        for block in calls:
+            out = runtime.execute(step, block, "worker" if terminal else "subagent",
+                                  agent_id, parent_call, trace=trace)
+            if terminal and out.is_error:
+                raise Blocked(f"节点工具 {block.name} 调用失败：{str(out)[:180]}")
+            results.append({"type": "tool_result", "tool_use_id": block.id,
+                            "content": out.model_content(), "is_error": out.is_error})
+        messages.append({"role": "user", "content": results})
+    if terminal:
+        raise Blocked(f"子任务已达到 {rounds} 轮上限")
+    return ToolResult("Error: subagent round budget exhausted", is_error=True)
+
+
 def run_subagent(
     client: Anthropic,
     model: str,
@@ -51,13 +99,13 @@ def run_subagent(
         handlers = BASE_HANDLERS
     runtime = executor or ToolExecutor(run="standalone", emit=lambda _: None, token=token,
                                        deadline=time.monotonic()+600, limit=100)
-    sub_msgs = [{"role": "user", "content": prompt}]
-    for _ in range(30):
-        if runtime.cancelled() or runtime.exhausted:
-            return _cancelled_result()
-        step = ToolStep(definitions, handlers, allowed=allowed,
+
+    def make_step():
+        return ToolStep(definitions, handlers, allowed=allowed,
                         current=parent_step._current if parent_step else None)
-        request = dict(model=model, messages=microcompact(sub_msgs), tools=step.tools)
+
+    def request_turn(messages, tools):
+        request = dict(model=model, messages=messages, tools=tools)
         budget = runtime.request_budget(request)
         if budget < 1:
             return ToolResult("Error: child context or token budget exhausted", is_error=True)
@@ -66,18 +114,9 @@ def run_subagent(
             return _cancelled_result()
         if runtime.on_usage:
             runtime.on_usage(getattr(resp, "usage", None), "subagent")
-        sub_msgs.append({"role": "assistant", "content": resp.content})
-        if resp.stop_reason != "tool_use":
-            return "".join(b.text for b in resp.content if hasattr(b, "text")) or "(no summary)"
-        results = []
-        for block in resp.content:
-            if block.type != "tool_use":
-                continue
-            out = runtime.execute(step, block, "subagent", "child", parent_call)
-            results.append({"type": "tool_result", "tool_use_id": block.id,
-                            "content": out.model_content(), "is_error": out.is_error})
-        sub_msgs.append({"role": "user", "content": results})
-    return ToolResult("Error: subagent round budget exhausted", is_error=True)
+        return resp
+
+    return run_session(prompt, runtime, request_turn, make_step, rounds=30, parent_call=parent_call)
 
 
 TASK_TOOL = {"name": "task", "description": "Delegate read-only project exploration.",

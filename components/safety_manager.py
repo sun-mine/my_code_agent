@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 from typing import Dict, List, Optional
 from datetime import datetime
-import hashlib
+import uuid
 import tarfile
 
 
@@ -89,7 +89,7 @@ class SafetyManager:
         创建检查点（快照）
         paths: 要备份的路径列表，None表示备份整个workspace（排除.safety等）
         """
-        checkpoint_id = f"cp_{int(time.time())}_{hashlib.md5(name.encode()).hexdigest()[:8]}"
+        checkpoint_id = f"cp_{int(time.time())}_{uuid.uuid4().hex[:8]}"
         checkpoint_dir = self.snapshots_dir / checkpoint_id
         checkpoint_dir.mkdir()
         
