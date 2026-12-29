@@ -215,7 +215,10 @@ class AgentLoop:
         context_providers=(),
         adaptive_planning=False,
         plan_workers=2, max_replans=2, parallel_writes=False,
+        evolution=None,
     ):
+        self.evolution = evolution
+        self._trial = None
         self.client = client
         self.model = model
         self.system = system
@@ -265,6 +268,8 @@ class AgentLoop:
 
     def _emit(self, event: Dict):
         with self._event_lock:
+            if self._trial:
+                self._trial.observe(event)
             self._event_seq += 1
             envelope = dict(schema_version=1, event_id=uuid.uuid4().hex, seq=self._event_seq,
                             session_id=self.session_id, agent_id="lead", step_id=self._step_id,
@@ -371,7 +376,8 @@ class AgentLoop:
         return f"Loaded for next step: {list(updates)}. Already loaded: {loaded}"
 
     def _step(self, allowed=None):
-        return ToolStep(self.tools, self.tool_handlers, allowed=allowed,
+        definitions = self._trial.prioritize(self.tools) if self._trial else self.tools
+        return ToolStep(definitions, self.tool_handlers, allowed=allowed,
                         current=lambda: (self.tools, self.tool_handlers))
 
     @staticmethod
@@ -456,8 +462,24 @@ class AgentLoop:
         content = messages[-1].get("content", "") if messages else ""
         goal = content if isinstance(content, str) else "\n".join(
             item["text"] for item in content if isinstance(item, dict) and item.get("type") == "text")
-        preview, readonly, required = planning.intent(goal) if self.adaptive_planning else (False, False, False)
+        intent = planning.intent(goal)
+        preview, readonly, required = intent if self.adaptive_planning else (False, False, False)
         plan_mode = plan_mode or preview
+        trial = None
+        skip_learning = resume_plan.get("readonly") if resume_plan else plan_mode or any(intent[:2])
+        if self.evolution and not skip_learning:
+            try:
+                trial = self.evolution.begin((resume_plan or {}).get("goal", goal), resumed=bool(resume_plan))
+            except Exception as exc:
+                self._emit({"type": "evolution_error", "reason": type(exc).__name__})
+        self._trial = trial
+        if trial:
+            if trial.policy == "plan":
+                required = True
+            elif trial.policy == "search":
+                request_system += ("\nLocate evidence before edits. Use a symbol lookup for known names, "
+                                   "semantic search if available for behavior, or grep for exact text. "
+                                   "After a miss change the query or search method.")
         require_plan = self.adaptive_planning and (required or plan_mode)
         self.readonly_run = (resume_plan or {}).get("readonly", readonly)
         self.current_plan = None
@@ -614,13 +636,18 @@ class AgentLoop:
                     store.append(run_id, "task_routed", {"route": "plan" if require_plan else "direct"})
                 self._emit({"type": "task_routed", "route": "resume" if resume_plan else
                             "plan" if require_plan else "direct", "readonly": readonly})
-            candidates = []
+            candidates = list(trial.facts) if trial else []
+            if trial:
+                self._emit(dict(type="evolution_applied", family=trial.family, policy=trial.policy,
+                                epoch=trial.epoch, retrieved=len(candidates)))
             for provider in self.context_providers:
                 try:
                     candidates.extend(provider(messages[-1]["content"]))
                 except Exception as exc:
                     self._emit({"type": "provider_error", "reason": type(exc).__name__})
             builder = ContextBuilder(messages, store, run_id, candidates)
+            if trial and trial.policy == "compact":
+                builder.keep_results = 2
             if resume_plan:
                 final_text, outcome, stop_reason = run_graph(resume_plan, True)
             elif load_context:
@@ -1042,6 +1069,15 @@ class AgentLoop:
                     self._emit({"type": "error", "message": str(exc)})
             if store:
                 store.close()
+            self._trial = None
+            if trial:
+                try:
+                    result = self.evolution.finish(trial, run_id, stop_reason, tokens_used,
+                                                   self.current_plan is not None)
+                    if result:
+                        self._emit(dict(type="evolution_recorded", **result))
+                except Exception as exc:
+                    self._emit({"type": "evolution_error", "reason": type(exc).__name__})
             _final_run_id = run_id
             self.release_run(run_id)
             self._emit({

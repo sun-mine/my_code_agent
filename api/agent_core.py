@@ -13,6 +13,7 @@ from api.session_helpers import _store_for_workdir, _store_key
 from components.config import Config, PROVIDERS, env
 from components.github_mcp import GitHubMCP, linked_requests
 from components.memory_manager import MemoryManager
+from components.evolution import Evolution
 from components.safety_manager import SafetyManager
 from components.error_recovery import ErrorRecoveryManager, init_error_recovery
 from components.todo_manager import TodoManager
@@ -253,6 +254,8 @@ def init_agent(workdir: str = None, session_id: str = None):
     api_server.team_manager = TeammateManager(bus, api_server.task_manager, client, model, cfg)
     api_server.todo_manager = TodoManager()
     api_server.memory_manager = MemoryManager(cfg.workdir)
+    if getattr(cfg, "evolution", False):
+        skills.evolution = Evolution(api_server.memory_manager, planning=cfg.adaptive_planning)
     api_server.safety_manager = SafetyManager(cfg.workdir)
     api_server.error_manager = ErrorRecoveryManager(
         cfg.workdir, api_server.memory_manager, api_server.safety_manager
@@ -336,6 +339,7 @@ def init_agent(workdir: str = None, session_id: str = None):
         adaptive_planning=cfg.adaptive_planning,
         plan_workers=cfg.plan_workers, max_replans=cfg.plan_revisions,
         parallel_writes=cfg.parallel_writes,
+        evolution=skills.evolution,
         context_providers=(MemoryProvider(api_server.memory_manager),),
         limits=cfg.run_limits,
         verification_command=cfg.verification_command,

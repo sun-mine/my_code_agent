@@ -36,6 +36,7 @@ class ContextBuilder:
             self.saved = store.sync(history, run)
         self.candidates = candidates
         self.include_candidates = True
+        self.keep_results = 5
 
     def sync(self):
         self.view.extend(self.history[self.cursor:])
@@ -66,7 +67,7 @@ class ContextBuilder:
     def build(self, system, tools, reminder, continuation, *, aggressive=False):
         self.sync()
         unique = deduplicate_reads(self.view)
-        view = compact_tool_inputs(microcompact(unique, keep=0 if aggressive else 5))
+        view = compact_tool_inputs(microcompact(unique, keep=0 if aggressive else self.keep_results))
         changed = [i for i, msg in enumerate(view) if msg is not self.view[i]]
         if continuation:
             view.append({"role": "user", "content": continuation})
